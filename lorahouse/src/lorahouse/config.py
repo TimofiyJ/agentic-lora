@@ -78,6 +78,7 @@ class Settings(BaseSettings):
     min_similarity: float = Field(0.45, validation_alias=AliasChoices("LH_MIN_SIMILARITY", "min_similarity"))
 
     pull_job_ttl: int = Field(600, validation_alias=AliasChoices("LH_PULL_JOB_TTL", "pull_job_ttl"))
+    max_concurrent_pulls: int = Field(2, ge=1, validation_alias=AliasChoices("LH_MAX_CONCURRENT_PULLS", "max_concurrent_pulls"))
     runner_offline_after: int = Field(60, validation_alias=AliasChoices("LH_RUNNER_OFFLINE_AFTER", "runner_offline_after"))
     rate_limits: Annotated[dict[str, str] | None, NoDecode] = Field(
         None,

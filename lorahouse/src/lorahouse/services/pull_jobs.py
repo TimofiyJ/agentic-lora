@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import Request
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from lorahouse import audit
@@ -90,6 +90,34 @@ def expire_stale_jobs(session: Session, settings: Settings, profile_id: uuid.UUI
     return count
 
 
+def _check_concurrency(session: Session, profile: ServerProfile, settings: Settings) -> None:
+    """Enforce ``LH_MAX_CONCURRENT_PULLS`` unfinished jobs per profile (spec §12.5).
+
+    Locks the profile row so concurrent pull requests are counted one at a time.
+
+    Args:
+        session: Open session.
+        profile: Target server profile.
+        settings: App settings.
+
+    Raises:
+        APIError: 429 ``too_many_pull_jobs`` when the profile already has the maximum queued or active jobs.
+    """
+    session.execute(select(ServerProfile.id).where(ServerProfile.id == profile.id).with_for_update())
+    expire_stale_jobs(session, settings, profile.id)
+    active = session.scalar(
+        select(func.count()).select_from(PullJob).where(
+            PullJob.server_profile_id == profile.id, PullJob.status.in_((PullJobStatus.queued, *ACTIVE))
+        )
+    ) or 0
+    if active >= settings.max_concurrent_pulls:
+        raise APIError(
+            429, "too_many_pull_jobs",
+            f"Profile '{profile.name}' already has {active} unfinished pull jobs (limit {settings.max_concurrent_pulls})",
+            {"active": active, "limit": settings.max_concurrent_pulls}, headers={"Retry-After": "30"},
+        )  # fmt: skip
+
+
 def create_pull_job(
     session: Session, principal: Principal, pool: Pool, body: PullRequest, settings: Settings, request: Request | None = None
 ) -> PullJob:
@@ -110,7 +138,7 @@ def create_pull_job(
 
     Raises:
         APIError: 404 profile, 403 ``profile_not_allowed``, 409 ``pool_archived``/``runner_offline``,
-            422 ``pool_empty``/``compat_failed``.
+            422 ``pool_empty``/``compat_failed``, 429 ``too_many_pull_jobs``.
     """
     profile = pool_service.owned_profile(session, principal, body.profile_id)
     if pool.status == PoolStatus.archived:
@@ -122,6 +150,7 @@ def create_pull_job(
         failures = pool_service.compat_failures(session, pool, profile, compat.base_model_aliases(settings))
         if failures:
             raise APIError(422, "compat_failed", "Pool is not compatible with the server profile", {"members": failures})
+    _check_concurrency(session, profile, settings)
     online = runner_online(profile, settings)
     if body.require_runner and not online:
         raise APIError(409, "runner_offline", f"No runner heartbeat for profile '{profile.name}' in the last "

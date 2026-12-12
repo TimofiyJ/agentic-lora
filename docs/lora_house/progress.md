@@ -18,16 +18,34 @@ Spec: `technical_spec.md` · Competitors: `competitors.md` · UI direction: `des
 
 Nothing after Phase 1 has been run end to end against a live database.
 
-## Not done / next
+## Smoke run (2026-12-12): passed
 
-1. **Smoke run.** Postgres, API, worker, seed the 7 full cards, REST/MCP/web pages, then pull a pool through the real controller with a fake vLLM. It was stopped before it got going; restart from scratch.
-2. **92 draft cards.** Not written. The first attempt was cut off. Batch lists are in the session scratchpad, so regenerate them from the seed file. Evidence found so far:
-   - About 42 folders have real READMEs.
-   - Likely broken: `qwen25_pii` (40-byte weights), `qwen25-smiles-cpt` (lm_head/embed_tokens saved in full), and the `qed-optim` hacked/stuck runs.
-   - Several v23 READMEs report regressions against the base model.
-   - 17 subfolder READMEs say apache-2.0 while the repo says MIT.
-3. **Builder.** `scripts/build_seed_adaptive_minds.py` regenerates draft entries on rebuild, so it would overwrite hand-written draft cards. `seed.register_body` ignores `paper_url` and `training_datasets`.
-4. **Max 2 concurrent pull jobs per profile** (§12.5) is not enforced (`services/pull_jobs.py`).
-5. **Open decision:** the audit log page is admin-only (it matches REST). Should curators see it too?
-6. **Testing policy:** no unit tests. Use integration, regression or live tests only, once testing resumes. Test files written before the stop are still in `lorahouse/tests/` and haven't been run against the merged code.
-7. **Later:** E2E on Vast.ai (vLLM 0.28 + controller); optional untrusted wrapping in `src/orchestrator/planner.py` (it would change benchmark results).
+Full stack ran end to end: Postgres, api, worker with real fastembed, seed of the 7 full cards against real HF, REST, MCP over stdio, all 21 web pages, a pool pull, re-pull and unload through the real controller with a fake vLLM, and `docker compose up`. Three bugs were fixed:
+- `validators.py`: `training_args.bin` and saved tokenizer files are now warnings on the register path.
+- `principal.py`: the detached `ApiKey` row no longer crashes the access log.
+- Default images now include fastembed.
+
+Numbers:
+- **Search:** about 50 ms warm; 7 s for the first query (model load).
+- **Validation:** about 2 s per adapter.
+- **Pull:** about 60 s per 323 MB adapter (HF download); a re-pull takes 0.9 s.
+
+## Done since the checkpoint
+- **Cards:** 92 cards written and merged into `seed/adaptive_minds.yaml`, giving 39 full and 61 draft. Curator flags are in `notes`.
+- **Seed builder:** keeps hand-written cards on rebuild.
+- **Provenance:** `register_body` passes `paper_url` (default arXiv 2510.15416) and `training_datasets` (11 entries, each ID verified on HF).
+- **Pull limit:** max 2 unfinished pull jobs per profile is enforced (`LH_MAX_CONCURRENT_PULLS`).
+- **`local-qwen`:** the seed profile lists the 7 projection modules, so compat no longer returns `warn` everywhere.
+- **Uploads in compose:** containers pin `LH_UPLOAD_DIR=/data/uploads`.
+- **Audit log:** kept admin-only (decided).
+- **Validator change approved:** `training_args.bin` and tokenizer files are warnings on the register path (spec Appendix B).
+
+## Open
+1. **Controller:**
+   - downloads the whole subfolder, including tokenizer files and `training_args.bin`;
+   - doesn't verify the sha256 of the safetensors against the pinned value;
+   - always reports `download_ms` as null;
+   - `load_dotenv()` picks up `HF_TOKEN` from the repo-root `.env`.
+2. **Search outliers:** occasional 2–3 s searches, not reproduced.
+3. **Testing policy:** no unit tests; integration, regression or live tests only, once testing resumes. The old test files in `lorahouse/tests/` have not been run against the merged code.
+4. **Later:** E2E on Vast.ai (vLLM 0.28 + controller); full 99-adapter seed run; optional untrusted wrapping in `src/orchestrator/planner.py` (changes benchmark results).

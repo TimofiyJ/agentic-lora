@@ -35,7 +35,7 @@ docker compose --profile e2e up -d            # + lora-controller (built from ..
 The e2e profile mounts `${LH_ADAPTERS_YAML:-../adapters.yaml}` into the controller and
 `${LH_ADAPTERS_DIR:-./data/adapters}` into controller and vLLM at `/data/lorahouse`. The runner needs no volumes:
 it drives the controller's registry write API, and the controller downloads pinned HF sources (`HF_TOKEN` for private repos).
-Install the embedding model with `LH_EXTRAS=runner,mcp,embed docker compose build`.
+Images include the `embed` extra (fastembed bge-small) by default; `LH_EXTRAS` overrides the extras list.
 
 ## Tests
 

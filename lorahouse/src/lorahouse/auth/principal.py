@@ -20,6 +20,7 @@ class Principal:
         api_key: The key, when ``via == 'api_key'``.
         scopes: Effective scopes; sessions hold all of them.
         actor_type: Audit actor type; runner routes set ``runner``.
+        key_prefix: Prefix of the presented key, for logs (a plain copy, safe after the session closes).
     """
 
     user: User
@@ -27,6 +28,7 @@ class Principal:
     api_key: ApiKey | None = None
     scopes: frozenset[str] = field(default_factory=lambda: ALL_SCOPES)
     actor_type: ActorType = ActorType.human
+    key_prefix: str | None = None
 
     @classmethod
     def from_session(cls, user: User) -> "Principal":
@@ -36,12 +38,10 @@ class Principal:
     @classmethod
     def from_key(cls, key: ApiKey) -> "Principal":
         """Build a key principal limited to the key's scopes."""
-        return cls(user=key.user, via="api_key", api_key=key, scopes=frozenset(key.scopes), actor_type=ActorType.agent)
-
-    @property
-    def key_prefix(self) -> str | None:
-        """Prefix of the presented key, for logs."""
-        return self.api_key.prefix if self.api_key else None
+        return cls(
+            user=key.user, via="api_key", api_key=key, scopes=frozenset(key.scopes),
+            actor_type=ActorType.agent, key_prefix=key.prefix,
+        )
 
     @property
     def is_curator(self) -> bool:

@@ -1,6 +1,6 @@
 # LoRA House: MVP Technical Specification
 
-Status: draft v0.1 (2026-12-10). Inputs: `docs/lora_house/competitors.md`, `src/lora_controller/*`, `adapters.yaml`, `src/orchestrator/planner.py`, `benchmarks/am_catalog.yaml`.
+Status: v0.2 as built (2026-12-12); where the implementation differs from the text below, **Appendix B** wins. Progress: `progress.md`. Inputs: `docs/lora_house/competitors.md`, `src/lora_controller/*`, `adapters.yaml`, `src/orchestrator/planner.py`, `benchmarks/am_catalog.yaml`.
 
 ---
 
@@ -772,7 +772,7 @@ Every mutation, every `denied` authorisation decision, logins, key create/revoke
 - **Weights**: safetensors only. Headers are parsed, tensors never loaded. No pickle anywhere. The runner verifies sha256 against the pinned value.
 - **SSRF**: `api` and `worker` contact only `huggingface.co` (allowlist via `LH_HF_ENDPOINT`). `controller_url` is used only by the runner, inside the user's network.
 - **Uploads**: streamed to disk, size enforced while streaming, filename allowlist, per-session directory with a random id, and the safetensors header parsed in the worker.
-- **Rate limits** (slowapi, in-memory, single `api` replica in MVP; move to Redis when scaled):
+- **Rate limits** (hand-written GCRA, in-memory, single `api` replica in MVP; move to Redis when scaled; overrides via `LH_RATE_LIMITS`):
 
 | Bucket | Limit |
 |---|---|
@@ -781,7 +781,9 @@ Every mutation, every `denied` authorisation decision, logins, key create/revoke
 | `write` | 30/min |
 | `pull` | 10/min, max 2 concurrent pull jobs per profile |
 | `delete` | 10/min |
-| Uploads | 5 concurrent sessions, 20 GiB/day per user |
+| `upload` requests | 30/min |
+| `runner` requests | 300/min |
+| Uploads | 5 concurrent sessions, 20 GiB/day per user (`LH_UPLOAD_DAILY_BYTES`) |
 | OAuth callback | 10/min per IP |
 
 ---
@@ -931,3 +933,38 @@ Exit criteria for the MVP: US1–US10 pass, an agent through MCP alone can searc
 | No authentication on the controller | `app.py` | Controller stays on a private network |
 | `/infer/{name}` auto-loads unloaded registered adapters with LRU eviction | `app.py` | Basis for `registered_lazy` members |
 | Planner reads only `name`, `description` and `tags` from `GET /adapters` and interpolates them unescaped | `orchestrator/planner.py` | Flattened description export; injection hardening |
+
+---
+
+## Appendix B. Implementation deviations (as built, 2026-12-12)
+
+Recorded from the workstream reports. These override the sections above until folded back in.
+
+| Area | As built | Spec said / section |
+|---|---|---|
+| App module | `lorahouse.api.factory` (lazy `lorahouse.api:app`) | `lorahouse.api:app` (§13.2) |
+| Enums | VARCHAR + CHECK; `adapters.task` and `jobs.kind` free text checked in Python | PG enums (§5) |
+| Extra columns | `users.hf_orgs`, `adapter_versions.requested_revision`, `jobs.max_attempts/locked_by/finished_at`, `upload_sessions.private`, `eval_results.created_by`; migration 0002 adds `adapters.pre_unlist_status`, `reviewed_by`, `reviewed_at`, `review_note` | §5 |
+| Version fields | Auto-parsed `adapter_versions` fields nullable while `validating`; a CHECK requires them once `valid` | §5.4 |
+| `pull_jobs.events` | One JSONB array | `jsonb[]` (§5.8) |
+| Full-text | `search_tsv` generated column via IMMUTABLE wrapper `lh_immutable_array_to_string` | §5.3 |
+| Audit log | Append-only via trigger (`lorahouse.audit_maintenance=on` allows retention deletes); page and REST are admin-only (decided 2026-12-12) | REVOKE (§12.3); curators (§9) |
+| Admin/curator routes | Browser session only; API keys get 403 `session_required` | §7.7 |
+| Register | HF SHA resolved inside the request (immediate 424 / 409 `already_registered`); worker does the rest | worker only (§4.3) |
+| Validation (register path) | `training_args.bin` → warning `pickle_file_ignored`; saved tokenizer files → warning `tokenizer_files_ignored` (approved 2026-12-12). Weight pickles (`adapter_model.*`), `added_tokens.json` and anything on the upload path stay errors; real vocab changes are still caught by `non_lora_tensors` / `modules_to_save` | errors (§6.1) |
+| License | `other` accepted (commercial/derivatives flags off, info finding); `unknown`/empty rejected | reject `other` (§6.4) |
+| Card vs versions | New versions don't change the card; card edits only via PATCH (`card_revision`+1, re-flag, re-embed); uploaded README ignored except `license:` | §7.2 |
+| Versions list | No separate list route (versions in adapter detail) | §7.2 |
+| Restore | Returns to the pre-unlist status, not always `listed` | §4.3 |
+| Review | Curators may also reject `listed` adapters | §7.7 |
+| Search | Uses the highest *valid* version (also for `@latest`); ef_search 200 when pgvector iterative scan is unavailable; with `q` + non-relevance sort, `q` picks candidates and sort orders them | §11 |
+| Compat | SQL predicate widened to match the Python engine (modules_to_save, size, regex target_modules, passthrough, aliases); no dtype/quantisation check | §7.4, §11 |
+| Server profiles | Strictly owner-only (others, curators included, get 404); delete → 409 `profile_in_use` while pull jobs are active, otherwise also deletes finished pull jobs | §7.4, §12.2 |
+| Embeddings | fastembed (ONNX) bge-small in extra `embed`; `LH_EMBED_BACKEND` selects real/fake | sentence-transformers (§11) |
+| Runner ownership | Controller entries tagged `lorahouse`; untagged names → `alias_conflict`, or `lh_<alias>` with `on_alias_conflict=prefix` | §10 |
+| MCP | `mcp` SDK 2.x (`MCPServer`); 10 tools incl. `list_server_profiles`, `get_pool`, `get_pull_job`, `register_adapter`; HTTP forwards the caller's Bearer and ignores `LORAHOUSE_API_KEY`; binds `0.0.0.0` (`LH_MCP_HOST`), so TLS/proxy needed publicly | §8 |
+| Rate limits | In-process GCRA; extra `upload` and `runner` buckets; `X-Forwarded-For` only from `LH_TRUSTED_PROXIES`; max unfinished pull jobs per profile enforced at create (`LH_MAX_CONCURRENT_PULLS`, default 2, 429 `too_many_pull_jobs`, profile row locked) | slowapi (§12.5) |
+| Web UI | Evals typed on the register form are attached from the version page after validation passes | §9 |
+| Seed | Two system curators: `lorahouse-curator` (trusted, full cards) and `lorahouse-curator-drafts` (untrusted, drafts); `--profile-owner` gives users their own `local-qwen`; 100 folders at `9fd248f`, MLX `qwen25_query_rewriter` skipped; 39 full / 61 draft cards (2026-12-12); `paper_url` and verified HF `training_datasets` passed to register; `local-qwen` lists the 7 projection modules | Q7–Q9 |
+| Controller `/infer` | `prompt_template` replaces only `{prompt}` and `{system_prompt}` (single-pass, braces elsewhere literal); with a template, `system_prompt` is used only via `{system_prompt}`; `raw: true` bypasses; templates must contain `{prompt}` | Q5 |
+

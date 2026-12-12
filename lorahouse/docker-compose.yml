@@ -8,12 +8,13 @@ x-lorahouse: &lorahouse
   build:
     context: .
     args:
-      EXTRAS: ${LH_EXTRAS:-runner,mcp}
+      EXTRAS: ${LH_EXTRAS:-runner,mcp,embed}
   env_file:
     - path: .env
       required: false
   environment:
     DATABASE_URL: postgresql+psycopg://lh:${POSTGRES_PASSWORD:-lh}@postgres:5432/lorahouse
+    LH_UPLOAD_DIR: /data/uploads
   volumes:
     - uploads:/data/uploads
     - hf-cache:/data/hf-cache

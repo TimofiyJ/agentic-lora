@@ -9,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY --from=ghcr.io/astral-sh/uv:0.9.21 /uv /usr/local/bin/uv
 
 WORKDIR /app
-ARG EXTRAS="runner,mcp"
+ARG EXTRAS="runner,mcp,embed"
 COPY pyproject.toml README.md alembic.ini ./
 COPY src ./src
 RUN uv pip install --no-cache ".[${EXTRAS}]"

@@ -161,11 +161,20 @@ def check_files(filenames: Iterable[str], *, source: Literal["register", "upload
     if missing:
         out.append(error("missing_file", f"Missing required file(s): {', '.join(missing)}", files=missing))
     pickles = [n for n in names if n.lower().endswith(PICKLE_SUFFIXES)]
-    if pickles:
-        out.append(error("pickle_file_present", "Pickle-based weight files are not accepted; use safetensors", files=pickles))
+    side_pickles = [n for n in pickles if not n.startswith("adapter_model")] if source == "register" else []
+    if len(pickles) > len(side_pickles):
+        bad = [n for n in pickles if n not in side_pickles]
+        out.append(error("pickle_file_present", "Pickle-based weight files are not accepted; use safetensors", files=bad))
+    if side_pickles:
+        out.append(warn("pickle_file_ignored", "Pickle files other than weights are ignored and never deserialised", files=side_pickles))
     vocab = [n for n in names if n in VOCAB_FILES]
-    if vocab:
-        out.append(error("vocab_change_unsupported", "Tokenizer files indicate a vocabulary change", files=vocab))
+    # Saved tokenizer copies are normal; real vocab changes show as embed_tokens/lm_head tensors or modules_to_save.
+    hard_vocab = [n for n in vocab if n == "added_tokens.json" or source == "upload"]
+    if hard_vocab:
+        out.append(error("vocab_change_unsupported", "Tokenizer files indicate a vocabulary change", files=hard_vocab))
+    if len(vocab) > len(hard_vocab):
+        soft = [n for n in vocab if n not in hard_vocab]
+        out.append(warn("tokenizer_files_ignored", "Tokenizer files are ignored; vocabulary changes are caught by the tensor checks", files=soft))
     extra = [n for n in names if n not in UPLOAD_ALLOWED_FILES and n not in pickles and n not in vocab]
     if extra:
         if source == "upload":

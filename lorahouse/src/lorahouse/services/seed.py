@@ -213,6 +213,8 @@ def register_body(seed: SeedFile, entry: SeedEntry) -> AdapterRegister:
         languages=raw.get("languages") or seed.defaults.get("languages") or ["en"],
         license=raw.get("license") or seed.defaults["license"],
         upstream_author=raw.get("upstream_author") or seed.defaults["upstream_author"],
+        paper_url=raw.get("paper_url") or seed.defaults.get("paper_url"),
+        training_datasets=(raw.get("training_datasets") or seed.defaults.get("training_datasets") or [])[:10],
         training_method=raw.get("training_method"),
         description=_description(seed, entry),
         card=CardIn(**card),
