@@ -192,7 +192,7 @@ def setup_server(instance_id: int, hf_token: str) -> None:
     cmds = [
         "python3 -m venv ~/venv",
         "~/venv/bin/pip install -q vllm",
-        "~/venv/bin/pip install -q fastapi uvicorn httpx pyyaml python-dotenv rouge-score",
+        "~/venv/bin/pip install -q fastapi uvicorn httpx pyyaml ruamel.yaml python-dotenv rouge-score",
         f"echo 'HF_TOKEN={hf_token}' > ~/.env",
     ]
     for cmd in cmds:

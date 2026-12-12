@@ -59,6 +59,16 @@ class AdapterScheduler:
         """
         self._loaded.pop(name, None)
 
+    def update_meta(self, name: str, meta: AdapterMeta) -> None:
+        """Replace the stored metadata of a loaded adapter without reloading it.
+
+        Args:
+            name: Adapter name.
+            meta: New registry metadata (same weights source).
+        """
+        if name in self._loaded:
+            self._loaded[name] = self._loaded[name].model_copy(update={"meta": meta})
+
     def touch(self, name: str) -> None:
         """Update last-used time and increment use count after an inference call.
 

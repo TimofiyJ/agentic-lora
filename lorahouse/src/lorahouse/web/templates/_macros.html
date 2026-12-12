@@ -1,0 +1,88 @@
+{# Shared UI pieces. Import with: {% import "_macros.html" as m with context %} #}
+
+{% macro csrf_input() -%}
+<input type="hidden" name="csrf_token" value="{{ csrf or '' }}">
+{%- endmacro %}
+
+{% macro navlink(href, key, ico, label, count=none) -%}
+<a class="nl{% if active == key %} on{% endif %}" href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}><span class="ico" aria-hidden="true">{{ ico }}</span>{{ label }}{% if count is not none %}<span class="cnt">{{ "{:,}".format(count) }}</span>{% endif %}</a>
+{%- endmacro %}
+
+{% macro untrusted(label="uploader text · untrusted") -%}
+<span class="untrust"><span class="dot w"></span>{{ label }}</span>
+{%- endmacro %}
+
+{% macro self_reported(text="self-reported") -%}
+<span class="sr">{{ text }}</span>
+{%- endmacro %}
+
+{% macro status_badge(status) -%}
+{% set cls = {"listed": "ok", "valid": "ok", "pending_review": "warn", "validating": "acc", "unlisted": "", "rejected": "bad", "invalid": "bad", "archived": ""}.get(status, "") %}
+<span class="bd {{ cls }}">{{ status|replace("_", " ") }}</span>
+{%- endmacro %}
+
+{% macro compat_cell(c) -%}
+{% if c is none %}<span class="cp na">—</span><span class="why">pick a server profile</span>
+{% elif c.result == "pass" %}<span class="cp ok">✓ loadable</span>
+{% elif c.result == "warn" %}<span class="cp warn">! loadable</span><span class="why">{{ c.reasons|map(attribute="message")|join("; ") }}</span>
+{% else %}<span class="cp bad">✗ blocked</span><span class="why">{{ c.reasons|map(attribute="message")|join("; ") }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro compat_badge(c, profile_name) -%}
+{% if c is not none %}
+{% if c.result == "pass" %}<span class="bd ok">✓ compatible · {{ profile_name }}</span>
+{% elif c.result == "warn" %}<span class="bd warn">! compatible with warnings · {{ profile_name }}</span>
+{% else %}<span class="bd bad">✗ incompatible · {{ profile_name }}</span>{% endif %}
+{% endif %}
+{%- endmacro %}
+
+{% macro sim(value) -%}
+{% if value is none %}<span class="sim muted">—</span>
+{% else %}{% set v = [[value, 0]|max, 1]|min %}<span class="sim" style="--v:{{ '%.3f'|format(v) }}">{{ value|num }}<i></i></span>{% endif %}
+{%- endmacro %}
+
+{% macro profile_select(profiles, selected, label="profile", empty="no profile") -%}
+<label class="pill"><span class="dot{% if not selected %} n{% endif %}"></span>{{ label }}:
+  <select name="profile" aria-label="Server profile">
+    <option value=""{% if not selected %} selected{% endif %}>{{ empty }}</option>
+    {% for p in profiles %}<option value="{{ p.id }}"{% if selected and p.id == selected.id %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+  </select>
+</label>
+{%- endmacro %}
+
+{% macro errbox(error) -%}
+{% if error %}
+<div class="errbox" role="alert">
+  <b>{{ error.code }}</b> · {{ error.message }}
+  {% if error["items"] %}<ul>{% for it in error["items"] %}<li>{{ it }}</li>{% endfor %}</ul>{% endif %}
+  {% if error.report %}<div style="margin-top:10px">{{ ci_lines(error.report, "validation report (nothing was stored or pushed)") }}</div>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro ci_lines(report, footer=none) -%}
+{% set fails = report|selectattr("level", "equalto", "error")|list %}
+{% set warns = report|selectattr("level", "equalto", "warn")|list %}
+<div class="ci{% if not fails %} ok{% endif %}">
+  <div class="cib">
+    {% for f in report %}
+    <div class="ln{% if f.level == 'error' %} fail{% endif %}"><span class="tg {{ {'error': 'f', 'warn': 'w'}.get(f.level, 'p') }}">{{ {'error': 'FAIL', 'warn': 'WARN'}.get(f.level, 'INFO') }}</span><span>{{ f.message }} <span class="d">{{ f.code }}{% if f.details %} · {{ f.details|tojson }}{% endif %}</span></span></div>
+    {% else %}<div class="ln"><span class="tg p">PASS</span><span>no findings</span></div>
+    {% endfor %}
+  </div>
+  <div class="cif{% if not fails %} ok{% endif %}">Result: {{ fails|length }} failed · {{ warns|length }} warning(s) · {{ report|length - fails|length - warns|length }} info{% if footer %} · {{ footer }}{% endif %}</div>
+</div>
+{%- endmacro %}
+
+{% macro kv(label, value, cls="") -%}
+<div><dt>{{ label }}</dt><dd{% if cls %} class="{{ cls }}"{% endif %}>{{ value }}</dd></div>
+{%- endmacro %}
+
+{% macro eval_cell(e) -%}
+{% if e %}{{ e.value|num }}<span class="sub">{{ e.dataset }} {{ e.metric }}{% if e.delta_vs_base is not none %} · Δ {{ e.delta_vs_base|signed }}{% endif %}</span><span class="sr blk">self-reported</span>
+{% else %}<span class="muted">—</span>{% endif %}
+{%- endmacro %}
+
+{% macro scopes(list) -%}
+<span class="scopes">{% for s in list %}<span class="sc {{ {'pull': 'p', 'write': 'w', 'delete': 'd'}.get(s, '') }}">{{ s }}</span>{% endfor %}</span>
+{%- endmacro %}

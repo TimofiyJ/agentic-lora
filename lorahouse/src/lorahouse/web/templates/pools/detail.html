@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ pool.ref }}{% endblock %}
+{% block main %}
+<div class="top">
+  <div class="crumbs"><a href="/pools">pools</a> / <b>{{ pool.ref }}</b></div>
+  <div class="topr">
+    {% if profiles %}
+    <form method="get" action="/p/{{ pool.ref }}">{{ m.profile_select(profiles, profile, "server") }}<noscript><button class="btn sm" type="submit">apply</button></noscript></form>
+    <script>document.currentScript.previousElementSibling.querySelector("select").addEventListener("change", function () { this.form.submit(); });</script>
+    {% endif %}
+    {% if profile %}<span class="pill"><span class="dot{% if not online %} n{% endif %}"></span>{{ profile.name }} · vLLM {{ profile.engine_version or "?" }} · runner {{ "online" if online else "offline" }}</span>
+    {% elif user %}<a class="pill" href="/settings/profiles"><span class="dot n"></span>add a {{ pool.base_model|short_model }} server profile</a>{% endif %}
+  </div>
+</div>
+
+<div class="head">
+  <div>
+    <h2>{{ pool.name }}</h2>
+    <div class="repo">{{ pool.ref }} · {{ pool.base_model }} · by @{{ pool.owner }}</div>
+    <div class="badges">
+      <span class="bd acc">revision {{ pool.revision }}</span>
+      <span class="bd">{{ pool.members|length }} member{{ "" if pool.members|length == 1 else "s" }}</span>
+      <span class="bd">{{ pool.visibility }}</span>
+      {% if pool.status == "archived" %}<span class="bd warn">archived</span>{% endif %}
+    </div>
+    {% if pool.description %}<p class="t2 utbox" style="margin:10px 0 0;font-size:13px;white-space:pre-wrap">{{ pool.description }}</p>{% endif %}
+  </div>
+  <div class="actions">
+    <div class="row">
+      <a class="btn" href="/v1/pools/{{ pool.ref }}/manifest" download="{{ pool.name }}.pool.yaml">↓ pool.yaml</a>
+      {% if profile %}<a class="btn" href="/v1/pools/{{ pool.ref }}/controller-config?profile_id={{ profile.id }}" download="{{ pool.name }}.adapters.yaml">↓ adapters.yaml fragment</a>{% endif %}
+      {% if manager %}
+      <form method="post" action="/p/{{ pool.ref }}/status" class="inline">{{ m.csrf_input() }}
+        {% if pool.status == "archived" %}<input type="hidden" name="status" value="active"><button class="btn ok" type="submit">Reactivate</button>
+        {% else %}<input type="hidden" name="status" value="archived"><button class="btn dz" type="submit">Archive</button>{% endif %}
+      </form>
+      {% endif %}
+    </div>
+    <small>Members are pinned to exact versions and HF commit SHAs.</small>
+  </div>
+</div>
+
+{% for w in pool.warnings %}<div class="flash warn"><span class="mono">{{ w.code }}</span> · {{ w.message }}</div>{% endfor %}
+
+<div class="card mb">
+  {% if plan %}
+  {% set free = profile.max_loras - plan.used %}
+  <h3>GPU LoRA slots <em class="mono t2">max_loras={{ profile.max_loras }} · {{ plan.used }} used by pool · {{ free }} free</em></h3>
+  <div class="slots">
+    {% for s in plan.slots %}
+      {% if s.member %}{% set mem = s.member %}
+      <div class="slot {{ 'bad' if mem.compat and mem.compat.result == 'fail' else 'pool' }}">
+        <div class="sl"><span>slot {{ s.label }}</span><span class="acc">p{{ mem.preload_priority }}</span></div>
+        <b>{{ mem.alias }}</b>
+        <span>r{{ mem.rank if mem.rank is not none else "?" }} · {{ facts[mem.alias].size|human_bytes }}</span>
+        <span class="muted">@{{ facts[mem.alias].sha|short_sha }}{% if mem.compat and mem.compat.result == "fail" %} · ✗ incompatible{% endif %}</span>
+      </div>
+      {% else %}
+      <div class="slot free"><div class="sl" style="width:100%"><span>slot {{ s.label }}</span><span class="okc">free</span></div><b>— empty</b><span class="muted">LRU / other adapters</span></div>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% if plan.hidden_free %}<div class="lazy">+ {{ plan.hidden_free }} more free slot(s) not shown</div>{% endif %}
+  {% if plan.lazy %}<div class="lazy">registered lazily (controller auto-loads on /infer with LRU eviction): {{ plan.lazy|map(attribute="alias")|join(", ") }}</div>{% endif %}
+  <div class="meters">
+    {% set rank_pct = (100 * max_rank / profile.max_lora_rank) if profile.max_lora_rank else 0 %}
+    <div class="mtr"><div class="lb"><span>max rank in pool vs max_lora_rank</span><b class="{{ 'badc' if max_rank > profile.max_lora_rank }}">{{ max_rank }} / {{ profile.max_lora_rank }}</b></div>
+      <div class="bar" role="meter" aria-valuemin="0" aria-valuemax="{{ profile.max_lora_rank }}" aria-valuenow="{{ max_rank }}" aria-label="Rank budget"><i class="{{ 'over' if max_rank > profile.max_lora_rank }}" style="width:{{ [rank_pct, 100]|min|round(1) }}%"></i></div></div>
+    {% set lora_count = pool.members|rejectattr("rank", "equalto", 0)|list|length %}
+    {% set slot_pct = 100 * lora_count / profile.max_loras %}
+    <div class="mtr"><div class="lb"><span>LoRA members vs max_loras</span><b class="{{ 'warnc' if lora_count > profile.max_loras }}">{{ lora_count }} / {{ profile.max_loras }}</b></div>
+      <div class="bar" role="meter" aria-valuemin="0" aria-valuemax="{{ profile.max_loras }}" aria-valuenow="{{ lora_count }}" aria-label="Slot budget"><i class="{{ 'over' if lora_count > profile.max_loras }}" style="width:{{ [slot_pct, 100]|min|round(1) }}%"></i></div></div>
+  </div>
+  {% else %}
+  <h3>GPU LoRA slots</h3>
+  <p class="muted" style="font-size:12px;margin:0">{% if user %}Pick or <a class="lnk" href="/settings/profiles">add</a> a {{ pool.base_model|short_model }} server profile to see the slot plan and rank budget.{% else %}<a class="lnk" href="/login">Sign in</a> to plan this pool against your server.{% endif %}</p>
+  {% endif %}
+</div>
+
+<div class="stack">
+  {% set member_table %}
+  <div class="tw narrow"><table>
+    <thead><tr><th>#</th><th>Alias</th><th>Adapter</th><th>Pinned revision</th><th>r</th><th>Priority</th><th>Slot</th><th>Compat</th>{% if manager %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for mem in pool.members|sort(attribute="preload_priority") %}
+      <tr{% if mem.adapter_status == "unlisted" %} class="dim"{% endif %}>
+        <td class="mono muted">{{ loop.index }}</td>
+        <td><span class="nm">{{ mem.alias }}</span>{% if mem.rank == 0 %}<span class="sub">passthrough</span>{% endif %}
+          {% if mem.adapter_status == "unlisted" %}<span class="warnline">⚠ unlisted upstream; still resolves</span>{% endif %}
+          {% if mem.card %}<span class="sub utxt" title="uploader text · untrusted">{{ mem.card.capability_summary|truncate(90) }}</span>{% endif %}</td>
+        <td class="mono"><a class="lnk" href="/a/{{ mem.ref.split('@')[0] }}">{{ mem.ref }}</a></td>
+        <td class="mono acc">{{ facts[mem.alias].sha|short_sha }}</td>
+        <td class="mono{% if profile and mem.rank and mem.rank > profile.max_lora_rank %} badc{% endif %}">{{ mem.rank if mem.rank is not none else "—" }}</td>
+        <td class="mono">{% if manager %}<input class="in" style="width:70px;min-height:28px;padding:3px 6px" type="number" name="prio_{{ mem.alias }}" value="{{ mem.preload_priority }}" aria-label="Priority of {{ mem.alias }}">{% else %}{{ mem.preload_priority }}{% endif %}</td>
+        <td class="mono">{% if plan %}{{ plan.assign.get(mem.alias, "—") }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{% if profile %}{{ m.compat_cell(mem.compat) }}{% else %}<span class="cp na">—</span>{% endif %}</td>
+        {% if manager %}<td><button class="btn sm dz" type="submit" formaction="/p/{{ pool.ref }}/members/{{ mem.alias }}/remove">Remove</button></td>{% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="empty">No members yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endset %}
+  {% if manager %}
+  <form method="post" action="/p/{{ pool.ref }}/priorities">{{ m.csrf_input() }}{{ member_table }}
+    {% if pool.members %}<div class="row" style="margin-top:8px"><button class="btn sm" type="submit">Save priorities</button></div>{% endif %}
+  </form>
+  <details>
+    <summary class="chip add">+ add member</summary>
+    <form method="post" action="/pools/add-member" class="memrow" style="margin-top:10px;grid-template-columns:minmax(0,2fr) minmax(0,1fr) 90px auto">
+      {{ m.csrf_input() }}<input type="hidden" name="pool" value="{{ pool.ref }}">
+      <input class="in" name="adapter" required placeholder="ns/name@1 (listed, {{ pool.base_model|short_model }})" aria-label="Adapter ref">
+      <input class="in" name="alias" placeholder="alias (auto)" pattern="[a-z][a-z0-9_]{0,47}" aria-label="Alias">
+      <input class="in" type="number" name="preload_priority" placeholder="prio" aria-label="Priority">
+      <button class="btn pri sm" type="submit">Add</button>
+    </form>
+  </details>
+  {% else %}{{ member_table }}{% endif %}
+
+  <div>
+    {% if user and profiles %}
+    <form id="pull-form" method="post" action="/p/{{ pool.ref }}/pull" hx-post="/p/{{ pool.ref }}/pull" hx-target="#pull-box" hx-swap="innerHTML">
+      {{ m.csrf_input() }}
+      <div class="loadrow">
+        <div class="row l">
+          <button class="btn pri" type="submit"{% if pool.status == "archived" or not pool.members %} disabled{% endif %}>▶ Load via lora_controller</button>
+          <button class="btn ghost" type="submit" formaction="/p/{{ pool.ref }}/pull?action=unload" hx-post="/p/{{ pool.ref }}/pull?action=unload" hx-include="#pull-form" hx-target="#pull-box">Unload</button>
+        </div>
+        <span class="mono muted" style="font-size:11px">controller {{ profile.controller_url if profile else "" }}</span>
+      </div>
+      <div class="form three" style="margin-bottom:10px">
+        <div class="f"><label for="pl-prof">server profile</label>
+          <select id="pl-prof" class="in" name="profile_id">{% for p in profiles %}<option value="{{ p.id }}"{% if profile and p.id == profile.id %} selected{% endif %}>{{ p.name }} · max_loras {{ p.max_loras }}</option>{% endfor %}</select></div>
+        <div class="f"><label for="pl-pre">preload <span class="hint">auto · none · alias,alias</span></label><input id="pl-pre" class="in" name="preload" value="auto"></div>
+        <div class="f"><label for="pl-conf">on alias conflict</label>
+          <select id="pl-conf" class="in" name="on_alias_conflict"><option value="fail">fail</option><option value="prefix">prefix with lh_</option></select></div>
+        <div class="f full checks"><label><input type="checkbox" name="evict_non_pool" value="1"> evict adapters that are not in this pool</label></div>
+      </div>
+    </form>
+    {% elif user %}<p class="muted" style="font-size:12px">Add a {{ pool.base_model|short_model }} <a class="lnk" href="/settings/profiles">server profile</a> and a runner to load this pool.</p>{% endif %}
+    <div id="pull-box" aria-live="polite">
+      {% if job %}{% include "pools/_job.html" %}{% elif user %}<pre class="c"><span class="c">no pull yet · the runner downloads pinned weights, then calls PUT /registry/adapters/{alias} and POST /adapters/{alias}/load</span></pre>{% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>pool.yaml <em class="muted">preview · pinned · GET /v1/pools/{{ pool.ref }}/manifest</em></h3>
+    <pre>{{ manifest_yaml }}</pre>
+  </div>
+</div>
+{% endblock %}

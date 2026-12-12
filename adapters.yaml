@@ -53,7 +53,7 @@ adapters:
     base_model: meta-llama/Llama-3.1-8B-Instruct
     tags: [legal, professional]
 
-  summarizer:
+  summarizer_qwen:
     path: "__passthrough__"
     description: "Summarizes long documents and passages into concise, accurate form. Routes to the base model — Qwen2.5-7B handles summarization well without a dedicated LoRA."
     rank: 0

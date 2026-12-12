@@ -1,0 +1,136 @@
+# LoRA House services (spec §13.2).
+#   docker compose up -d                      postgres, migrate, api, worker, mcp
+#   docker compose --profile gpu up -d runner runner on the GPU host
+#   docker compose --profile e2e up -d        + lora-controller and vLLM (GPU required)
+
+x-lorahouse: &lorahouse
+  image: lorahouse:dev
+  build:
+    context: .
+    args:
+      EXTRAS: ${LH_EXTRAS:-runner,mcp}
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: postgresql+psycopg://lh:${POSTGRES_PASSWORD:-lh}@postgres:5432/lorahouse
+  volumes:
+    - uploads:/data/uploads
+    - hf-cache:/data/hf-cache
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: lh
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lh}
+      POSTGRES_DB: lorahouse
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lh -d lorahouse"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *lorahouse
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *lorahouse
+    command: ["uvicorn", "lorahouse.api:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers"]
+    ports:
+      - "${LH_API_PORT:-8080}:8080"
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    <<: *lorahouse
+    command: ["python", "-m", "lorahouse.worker"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  mcp:
+    <<: *lorahouse
+    command: ["python", "-m", "lorahouse.mcp", "--http"]
+    ports:
+      - "${LH_MCP_PORT:-8090}:8090"
+    environment:
+      LORAHOUSE_URL: http://api:8080
+    depends_on:
+      - api
+
+  runner:
+    <<: *lorahouse
+    profiles: ["gpu", "e2e"]
+    command: ["python", "-m", "lorahouse.runner"]
+    environment:
+      LORAHOUSE_URL: ${LORAHOUSE_URL:-http://api:8080}
+      LORAHOUSE_API_KEY: ${LORAHOUSE_API_KEY:-}
+      RUNNER_PROFILE_ID: ${RUNNER_PROFILE_ID:-}
+      CONTROLLER_URL: ${CONTROLLER_URL:-http://lora-controller:8001}
+
+  lora-controller:
+    profiles: ["e2e"]
+    build:
+      context: ..
+      dockerfile: lorahouse/deploy/controller.Dockerfile
+    environment:
+      VLLM_URL: http://vllm:8000
+      ADAPTERS_CONFIG: /app/adapters.yaml
+      MAX_LORAS: "4"
+      MAX_LORA_RANK: "64"
+      ADAPTERS_DIR: /data/lorahouse
+      HF_TOKEN: ${HF_TOKEN:-}
+      VLLM_TIMEOUT: "300"
+    ports:
+      - "8001:8001"
+    volumes:
+      - ${LH_ADAPTERS_DIR:-./data/adapters}:/data/lorahouse
+      - ${LH_ADAPTERS_YAML:-../adapters.yaml}:/app/adapters.yaml
+    depends_on:
+      - vllm
+
+  vllm:
+    profiles: ["e2e"]
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.28.0}
+    command:
+      - --model=${VLLM_BASE_MODEL:-Qwen/Qwen2.5-7B-Instruct}
+      - --enable-lora
+      - --max-loras=4
+      - --max-lora-rank=64
+      - --enforce-eager
+    environment:
+      VLLM_ALLOW_RUNTIME_LORA_UPDATING: "True"
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ${LH_ADAPTERS_DIR:-./data/adapters}:/data/lorahouse
+      - hf-cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  pgdata:
+  uploads:
+  hf-cache:

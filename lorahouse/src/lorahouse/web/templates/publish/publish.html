@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Publish{% endblock %}
+{% macro field(name, label, req=false, hint="", ph="", maxlength=none, full=false, value=none) -%}
+<div class="f{{ ' full' if full }}"><label for="p-{{ name }}">{{ label }}{% if req %} <i>*</i>{% endif %}{% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</label>
+  <input id="p-{{ name }}" class="in" name="{{ name }}" value="{{ values.get(name, value or '') }}"{% if ph %} placeholder="{{ ph }}"{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if req %} required{% endif %}></div>
+{%- endmacro %}
+{% macro area(name, label, req=false, hint="", ph="", maxlength=none, minlength=none, full=false, counter=false) -%}
+<div class="f{{ ' full' if full }}"><label for="p-{{ name }}">{{ label }}{% if req %} <i>*</i>{% endif %}{% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</label>
+  <textarea id="p-{{ name }}" class="in" name="{{ name }}"{% if ph %} placeholder="{{ ph }}"{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if req %} required{% endif %}{% if counter %} data-count="{{ minlength or 0 }}-{{ maxlength }}"{% endif %}>{{ values.get(name, '') }}</textarea>
+  {% if counter %}<div class="ctr"><span>plain text · no URLs · no instructions to the model</span><b data-for="p-{{ name }}">0 / {{ maxlength }}</b></div>{% endif %}</div>
+{%- endmacro %}
+{% block main %}
+<div class="top">
+  <div class="crumbs">catalog / <b>publish adapter</b></div>
+  <div class="topr"><span class="pill">validated on every new revision</span></div>
+</div>
+<nav class="tabs" aria-label="Publish method">
+  <a class="tab{{ ' on' if tab == 'register' }}" href="/publish?tab=register"{% if tab == 'register' %} aria-current="page"{% endif %}>Register HF repo</a>
+  <a class="tab{{ ' on' if tab == 'upload' }}" href="/publish?tab=upload"{% if tab == 'upload' %} aria-current="page"{% endif %}>Upload files</a>
+</nav>
+{{ m.errbox(error) }}
+
+{% if tab == "upload" and not user.hf_write_access %}
+<div class="card mb">
+  <h3>Hugging Face write access needed</h3>
+  <p class="t2" style="font-size:13px">Uploads are pushed to a Hugging Face repo you own, so LoRA House needs your consent to write (<span class="mono">write-repos manage-repos</span>). The token is stored encrypted and used only for this push.</p>
+  {% if settings.hf_oauth_enabled %}<a class="btn pri" href="/auth/login?write=1&amp;next={{ '/publish?tab=upload'|urlencode }}">Grant write access on Hugging Face</a>
+  {% else %}<p class="muted" style="font-size:12px;margin:0">HF OAuth is not configured on this server (HF_OAUTH_CLIENT_ID / HF_OAUTH_CLIENT_SECRET), so uploads are not available yet. Use “Register HF repo”.</p>{% endif %}
+</div>
+{% endif %}
+
+<form method="post" action="/publish/{{ tab }}"{% if tab == "upload" %} enctype="multipart/form-data"{% endif %} class="stack">
+  {{ m.csrf_input() }}
+  <div class="form">
+    {% if tab == "register" %}
+    {{ field("hf_repo_id", "HF repo id", true, "owner/repo", "pavan01729/adaptive-minds-loras") }}
+    {{ field("revision", "Revision", true, "branch, tag or SHA → pinned", "main", value="main") }}
+    {{ field("subfolder", "Subfolder", false, "if the adapter is not at the repo root", "qwen2.5-7b/qwen25_sql_v1", 200) }}
+    {% else %}
+    {{ field("hf_repo_id", "Target HF repo", true, "you or one of your orgs", user.hf_username ~ "/my-lora") }}
+    {{ field("subfolder", "Subfolder", false, "optional", "", 200) }}
+    <div class="f checks" style="align-self:end"><label><input type="checkbox" name="private" value="1"{% if values.get("private") %} checked{% endif %}> create as a private HF repo</label></div>
+    <div class="f"><label for="p-cfg">adapter_config.json <i>*</i><span class="hint">≤ 64 KiB</span></label><input id="p-cfg" class="in" type="file" name="f_config" accept=".json,application/json"></div>
+    <div class="f"><label for="p-w">adapter_model.safetensors <i>*</i><span class="hint">no .bin / pickle</span></label><input id="p-w" class="in" type="file" name="f_weights" accept=".safetensors"></div>
+    <div class="f"><label for="p-readme">README.md<span class="hint">optional; a model card is generated</span></label><input id="p-readme" class="in" type="file" name="f_readme" accept=".md,text/markdown"></div>
+    {% endif %}
+    {{ field("namespace", "Namespace", false, "defaults to @" ~ user.hf_username ~ ("; curators: curated" if principal.is_curator else ""), user.hf_username) }}
+    {{ field("name", "Name", true, "a-z 0-9 -", "qwen25-sql", 63) }}
+    <div class="f"><label for="p-base">Base model <i>*</i></label>
+      <select id="p-base" class="in" name="base_model" required>{% for b in base_models %}<option{% if values.get("base_model") == b %} selected{% endif %}>{{ b }}</option>{% endfor %}</select></div>
+    <div class="f"><label for="p-task">Task <i>*</i></label>
+      <select id="p-task" class="in" name="task" required><option value="">choose…</option>{% for t in tasks %}<option{% if values.get("task") == t %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+    <div class="f full"><span class="lbl">Domains <i style="font-style:normal;color:var(--bad)">*</i><span class="hint">1 to 3</span></span>
+      <div class="checks">{% for d in domains %}<label><input type="checkbox" name="domains" value="{{ d }}"{% if d in values.get("domains", []) %} checked{% endif %}> {{ d }}</label>{% endfor %}</div></div>
+    <div class="f"><label for="p-license">SPDX license <i>*</i><span class="hint">or "other"</span></label>
+      <input id="p-license" class="in" name="license" list="spdx" value="{{ values.get('license', '') }}" required placeholder="apache-2.0">
+      <datalist id="spdx">{% for l in licenses %}<option value="{{ l }}">{% endfor %}</datalist></div>
+    {{ field("tags", "Tags", false, "comma separated, ≤ 10", "sql, postgres") }}
+    {{ field("languages", "Languages", false, "comma separated", "en", value="en") }}
+    {{ field("upstream_author", "Upstream author", false, "who trained it", "pavan01729") }}
+    {{ field("paper_url", "Paper URL", false, "https", "https://arxiv.org/abs/…") }}
+    {{ field("training_datasets", "Training datasets", false, "comma separated", "spider, bird") }}
+    <div class="f"><label for="p-method">Training method</label>
+      <select id="p-method" class="in" name="training_method"><option value="">unknown</option>{% for t in methods %}<option{% if values.get("training_method") == t %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+    {{ area("description", "Description", true, "50–2000 chars · untrusted", "What it was trained on, how, and its limits.", 2000, 50, true, true) }}
+  </div>
+
+  <div class="card">
+    <h3>Capability card {{ m.untrusted("shown to agents as untrusted data") }}</h3>
+    <div class="form">
+      {{ area("capability_summary", "Capability summary", true, "20–200 chars", "Translates natural-language questions plus a schema into one SQL query.", 200, 20, true, true) }}
+      {{ area("use_when", "use_when", true, "one per line, 1–5", "User asks a question answerable from relational tables") }}
+      {{ area("avoid_when", "avoid_when", true, "one per line, 1–5", "No schema available") }}
+      {{ area("example_inputs", "Example inputs", true, "one per line, 2–5", "Schema: CREATE TABLE orders(id, total, ts) · Q: revenue last 7 days?", none, none, true) }}
+      {{ field("output_format", "Output format", true, "≤ 200 chars", "A single SQL statement, no prose", 200) }}
+      <div class="f"><label for="p-mode">Invocation mode</label>
+        <select id="p-mode" class="in" name="invocation_mode">{% for x in ("chat", "completion") %}<option{% if values.get("invocation_mode") == x %} selected{% endif %}>{{ x }}</option>{% endfor %}</select></div>
+      {{ area("system_prompt", "System prompt", false, "optional, ≤ 2000", "You write correct, executable SQL.", 2000) }}
+      {{ area("prompt_template", "Prompt template", false, "optional, ≤ 2000", "{input}", 2000) }}
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Eval metrics {{ m.self_reported("labelled self-reported everywhere") }}</h3>
+    <div class="evrow mono muted" style="font-size:11px"><span>benchmark</span><span>metric</span><span>value</span><span>base</span><span>direction</span><span></span></div>
+    {% for i in eval_rows %}
+    <div class="evrow">
+      <input class="in" name="e_dataset_{{ i }}" value="{{ values.get('e_dataset_' ~ i, '') }}" placeholder="{{ 'spider (dev)' if i == 0 else 'benchmark' }}" aria-label="Eval {{ i + 1 }} benchmark">
+      <input class="in" name="e_metric_{{ i }}" value="{{ values.get('e_metric_' ~ i, '') }}" placeholder="{{ 'exact_match' if i == 0 else 'metric' }}" aria-label="Eval {{ i + 1 }} metric">
+      <input class="in" name="e_value_{{ i }}" value="{{ values.get('e_value_' ~ i, '') }}" placeholder="0.00" inputmode="decimal" aria-label="Eval {{ i + 1 }} value">
+      <input class="in" name="e_base_{{ i }}" value="{{ values.get('e_base_' ~ i, '') }}" placeholder="base" inputmode="decimal" aria-label="Eval {{ i + 1 }} base model value">
+      <select class="in" name="e_hib_{{ i }}" aria-label="Eval {{ i + 1 }} direction"><option value="higher">higher ↑</option><option value="lower"{% if values.get('e_hib_' ~ i) == 'lower' %} selected{% endif %}>lower ↓</option></select>
+      <span class="sr">{{ "primary" if i == 0 else "self-reported" }}</span>
+    </div>
+    {% endfor %}
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Values in [0, 1]. Evals attach once validation passes (one click on the version page).</p>
+  </div>
+  {{ area("release_notes", "Release notes", false, "optional, ≤ 1000", "What changed in this version", 1000, none, true) }}
+
+  <div class="loadrow">
+    <span class="mono muted" style="font-size:11px">{{ "validation runs in the background; the version page shows the CI-style report" if tab == "register" else "files are validated before anything is pushed to Hugging Face" }}</span>
+    <span class="row"><a class="btn ghost" href="/adapters">Cancel</a><button class="btn pri" type="submit"{% if tab == "upload" and not user.hf_write_access %} disabled{% endif %}>{{ "Register" if tab == "register" else "Upload and register" }}</button></span>
+  </div>
+</form>
+<script>
+document.querySelectorAll("[data-count]").forEach(function (el) {
+  var out = document.querySelector('[data-for="' + el.id + '"]');
+  var lim = el.dataset.count.split("-").map(Number);
+  function upd() { var n = el.value.length; out.textContent = n + " / " + lim[1]; out.className = (n < lim[0] || n > lim[1]) ? "badc" : "okc"; }
+  el.addEventListener("input", upd); upd();
+});
+</script>
+{% endblock %}

@@ -52,6 +52,9 @@ class VLLMClient:
                 f"{self._base}/v1/unload_lora_adapter",
                 json={"lora_name": name},
             )
+            # Already gone (e.g. vLLM restarted): treat as success so eviction can't wedge.
+            if resp.status_code == 404 or (resp.status_code == 400 and "found" in resp.text):
+                return
             resp.raise_for_status()
 
     async def completions(

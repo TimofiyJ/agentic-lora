@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}API keys{% endblock %}
+{% block main %}
+<div class="top">
+  <div class="crumbs">settings / <b>API keys</b></div>
+  <div class="topr"><a class="btn pri" href="#new-key">＋ New scoped key</a></div>
+</div>
+
+{% if created %}
+<div class="card mb" style="border-color:var(--accent-line)" role="status">
+  <h3>Key “{{ created.name }}” created <em class="mono acc">shown once · copy it now</em></h3>
+  <div class="secret" id="new-secret">{{ created.key }}</div>
+  <div class="row l" style="margin-top:10px">
+    <button class="btn sm" type="button" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('new-secret').textContent)">Copy</button>
+    <span class="mono muted" style="font-size:11px">{{ m.scopes(created.scopes) }} · expires {{ created.expires_at|dt("%Y-%m-%d") }} · LoRA House stores only a hash</span>
+  </div>
+</div>
+{% endif %}
+{{ m.errbox(error) }}
+
+<div class="tw mb" style="min-width:0"><table style="min-width:720px">
+  <thead><tr><th>Key name</th><th>Prefix</th><th>Scopes</th><th>Profiles</th><th>Created</th><th class="sd">Last used</th><th>Expires</th><th></th></tr></thead>
+  <tbody>
+  {% for k in keys %}
+    <tr><td class="nm">{{ k.name }}</td><td class="mono t2">lh_{{ k.prefix }}_…</td><td>{{ m.scopes(k.scopes) }}</td>
+      <td class="mono t2">{% if k.profile_ids %}{% for pid in k.profile_ids %}{% set pr = profiles|selectattr("id", "equalto", pid)|first %}{{ pr.name if pr else (pid|string)[:8] }}{{ ", " if not loop.last }}{% endfor %}{% else %}any{% endif %}</td>
+      <td class="mono t2 nw">{{ k.created_at|dt("%Y-%m-%d") }}</td><td class="mono nw">{{ k.last_used_at|ago }}</td><td class="mono t2 nw">{{ k.expires_at|dt("%Y-%m-%d") }}</td>
+      <td><form method="post" action="/settings/keys/{{ k.id }}/revoke" class="inline">{{ m.csrf_input() }}<button class="btn ghost sm dz" type="submit">Revoke</button></form></td></tr>
+  {% else %}
+    <tr><td colspan="8" class="empty">No API keys yet. Agents, the MCP server and runners each need one.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<div class="card mb" id="new-key">
+  <h3>New scoped key <em class="mono t2">secret shown once</em></h3>
+  <form method="post" action="/settings/keys" class="form">
+    {{ m.csrf_input() }}
+    <div class="f"><label for="k-name">name <i>*</i></label><input id="k-name" class="in" name="name" required maxlength="64" value="{{ values.name or '' }}" placeholder="planner-bot"></div>
+    <div class="f"><label for="k-ttl">expires in</label>
+      <select id="k-ttl" class="in" name="expires_in_days">{% for d in ttl_choices %}<option value="{{ d }}"{% if (values.expires_in_days|string) == (d|string) %} selected{% endif %}>{{ d }} days</option>{% endfor %}</select></div>
+    <div class="f full"><span class="lbl">scopes <i style="font-style:normal;color:var(--bad)">*</i></span>
+      <div class="checks">{% for s in scopes %}<label><input type="checkbox" name="scopes" value="{{ s }}"{% if s in (values.scopes or []) %} checked{% endif %}> {{ m.scopes([s]) }} <span class="muted">{{ scope_help[s] }}</span></label>{% endfor %}</div></div>
+    {% if profiles %}
+    <div class="f full"><span class="lbl">restrict pull to profiles <span class="hint">optional; required for runner keys</span></span>
+      <div class="checks">{% for p in profiles %}<label><input type="checkbox" name="profile_ids" value="{{ p.id }}"{% if (p.id|string) in (values.profile_ids or []) %} checked{% endif %}> {{ p.name }}</label>{% endfor %}</div></div>
+    {% endif %}
+    <div class="f full row l"><button class="btn pri" type="submit">Create key</button></div>
+  </form>
+</div>
+
+<div class="card flush">
+  <h3>Recent activity <em class="mono t2">your session and keys · last {{ activity|length }} events</em></h3>
+  <div class="tw"><table style="min-width:720px">
+    <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Target</th><th>Result</th></tr></thead>
+    <tbody>
+    {% for e in activity %}
+      {% set key = names.get(e.actor_api_key_id) %}
+      <tr><td class="mono t2 nw">{{ e.ts|dt("%m-%d %H:%M:%S") }}</td>
+        <td class="who"><em>{{ e.actor_type }}</em>{{ key.name if key else "@" ~ user.hf_username }}</td>
+        <td class="mono">{{ e.action }}</td>
+        <td class="mono t2"><div class="ell" style="max-width:260px" title="{{ e.target_type }}:{{ e.target_id }}">{{ e.details.get("ref") or e.details.get("pool") or e.details.get("name") or ((e.target_type or "") ~ " " ~ ((e.target_id or "")[:8])) }}</div></td>
+        <td>{% if e.outcome == "ok" %}<span class="cp ok">✓ ok</span>{% else %}<span class="cp bad">✗ {{ e.outcome }}{% if e.details.get("code") %} · {{ e.details.get("code") }}{% endif %}</span>{% endif %}</td></tr>
+    {% else %}
+      <tr><td colspan="5" class="empty">No activity yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

@@ -1,0 +1,19 @@
+{
+  "peft_type": "LORA",
+  "task_type": "CAUSAL_LM",
+  "base_model_name_or_path": "unsloth/meta-llama-3.1-8b-instruct-bnb-4bit",
+  "r": 4,
+  "lora_alpha": 8,
+  "lora_dropout": 0.05,
+  "target_modules": [
+    "q_proj",
+    "v_proj"
+  ],
+  "bias": "none",
+  "use_dora": false,
+  "use_rslora": false,
+  "modules_to_save": null,
+  "rank_pattern": {},
+  "alpha_pattern": {},
+  "revision": null
+}

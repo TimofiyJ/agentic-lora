@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}'>
+<title>{% block title %}LoRA House{% endblock %} · LoRA House</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<script src="{{ htmx_url }}" defer></script>
+</head>
+<body hx-headers='{"X-CSRF-Token": {{ csrf|tojson }}}'>
+<div class="app">
+  {% include "_nav.html" %}
+  <main class="main" id="main">
+    {% for f in flashes %}<div class="flash {{ f.level }}" role="status">{{ f.text }}</div>{% endfor %}
+    {% block main %}{% endblock %}
+  </main>
+  {% include "_rail.html" %}
+</div>
+<script>
+document.addEventListener("keydown", function (e) {
+  if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+    var q = document.getElementById("q");
+    if (q) { e.preventDefault(); q.focus(); q.select(); }
+  }
+});
+</script>
+</body>
+</html>

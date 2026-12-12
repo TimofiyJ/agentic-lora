@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ "Home" if home else "Catalog" }}{% endblock %}
+{% block main %}
+<form id="search" action="/adapters" method="get" role="search"
+      hx-get="/adapters" hx-target="#results" hx-push-url="true"
+      hx-trigger="submit, change, keyup changed delay:400ms from:#q">
+  <div class="top">
+    <div class="crumbs">catalog / <b>{{ "home" if home else "search" }}</b></div>
+    <div class="topr">
+      {% if profiles %}{{ m.profile_select(profiles, profile, "check against") }}
+      {% elif user %}<a class="pill" href="/settings/profiles"><span class="dot n"></span>add a server profile for compat</a>{% endif %}
+      {% if user %}<span class="pill">signed in with HF</span>{% else %}<a class="pill" href="/login">sign in</a>{% endif %}
+    </div>
+  </div>
+  {% if home %}
+  <div class="stats">
+    <div><b>{{ "{:,}".format(nav.counts.catalog) }}</b><span>listed adapters</span></div>
+    <div><b>{{ nav.counts.pools }}</b><span>pools</span></div>
+    <div><b>{{ settings.base_models|length }}</b><span>base models</span></div>
+    <div><b>{{ profiles|length }}</b><span>your servers</span></div>
+  </div>
+  {% endif %}
+  <label class="cmd" for="q">
+    <kbd>⌘K</kbd>
+    <span class="fn">search_adapters</span>
+    <input id="q" class="q" name="q" type="search" value="{{ query.q or '' }}" placeholder="describe the step, e.g. 'answer clinical questions'" autocomplete="off" aria-label="Describe what the step must do">
+    <button type="submit" aria-label="Search"><kbd>↵</kbd></button>
+  </label>
+  <input type="hidden" name="incompat" value="{{ '1' if incompat else '0' }}">
+  <details class="filters"{% if query.base_model or query.task or query.domain or query.license or query.rank_min or query.rank_max or query.tag or query.commercial or query.sort != 'relevance' %} open{% endif %}>
+    <summary class="chip add">+ filter</summary>
+    <div class="fgrid">
+      <div class="f"><label for="f-base">base_model</label>
+        <select id="f-base" class="in" name="base_model"><option value="">any</option>
+          {% for b in settings.base_models %}<option value="{{ b }}"{% if query.base_model == b %} selected{% endif %}>{{ b }}</option>{% endfor %}
+        </select></div>
+      <div class="f"><label for="f-task">task</label>
+        <select id="f-task" class="in" name="task"><option value="">any</option>
+          {% for t in tasks %}<option{% if query.task == t %} selected{% endif %}>{{ t }}</option>{% endfor %}
+        </select></div>
+      <div class="f"><label for="f-domain">domain</label>
+        <select id="f-domain" class="in" name="domain"><option value="">any</option>
+          {% for d in domains %}<option{% if d in query.domain %} selected{% endif %}>{{ d }}</option>{% endfor %}
+        </select></div>
+      <div class="f"><label for="f-license">license</label>
+        <select id="f-license" class="in" name="license"><option value="">any</option>
+          {% for l in licenses %}<option{% if l in query.license %} selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select></div>
+      <div class="f"><label for="f-rmin">r ≥</label><input id="f-rmin" class="in" type="number" min="1" name="rank_min" value="{{ query.rank_min or '' }}"></div>
+      <div class="f"><label for="f-rmax">r ≤ <span class="hint">max_rank</span></label><input id="f-rmax" class="in" type="number" min="1" name="rank_max" value="{{ query.rank_max or '' }}"></div>
+      <div class="f"><label for="f-tag">tags <span class="hint">comma, AND</span></label><input id="f-tag" class="in" name="tag" value="{{ tag_text }}" placeholder="sql, postgres"></div>
+      <div class="f"><label for="f-sort">sort</label>
+        <select id="f-sort" class="in" name="sort">{% for s in sorts %}<option{% if query.sort == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+      <div class="f full checks"><label><input type="checkbox" name="commercial" value="1"{% if query.commercial %} checked{% endif %}> commercial use allowed</label></div>
+    </div>
+  </details>
+</form>
+<div id="results" aria-live="polite">{% include "catalog/_results.html" %}</div>
+{% if home and featured %}
+<div class="card flush" style="margin-top:18px">
+  <h3>Featured pools <em class="mono t2"><a class="lnk" href="/pools">all pools →</a></em></h3>
+  <div class="tw narrow"><table>
+    <thead><tr><th>Pool</th><th>Base model</th><th>Members</th><th>Revision</th></tr></thead>
+    <tbody>{% for p in featured %}
+      <tr><td><a class="nm" href="/p/{{ p.ref }}">{{ p.ref }}</a>{% if p.has_unlisted_members %}<span class="warnline">⚠ has unlisted members</span>{% endif %}</td>
+      <td class="mono nw">{{ p.base_model|short_model }}</td><td class="mono">{{ p.members }}</td><td class="mono t2">r{{ p.revision }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ a.namespace }}/{{ a.name }}{% endblock %}
+{% block main %}
+<div class="top">
+  <div class="crumbs"><a href="/adapters">catalog</a> / {{ a.namespace }} / <b>{{ a.name }}</b></div>
+  <div class="topr">
+    {% if profiles %}
+    <form method="get" action="/a/{{ a.namespace }}/{{ a.name }}">{{ m.profile_select(profiles, profile, "check against") }}<noscript><button class="btn sm" type="submit">check</button></noscript></form>
+    <script>document.currentScript.previousElementSibling.querySelector("select").addEventListener("change", function () { this.form.submit(); });</script>
+    {% elif user %}<a class="pill" href="/settings/profiles"><span class="dot n"></span>add a server profile for compat</a>{% endif %}
+  </div>
+</div>
+
+<div class="head">
+  <div>
+    <h2>{{ a.name }}</h2>
+    <div class="repo">{{ a.ref }}{% if v %} · {{ v.hf_repo_id }}{% if v.hf_subfolder %}/{{ v.hf_subfolder }}{% endif %}{% endif %}</div>
+    <div class="badges">
+      {% if v and v.peft_type %}<span class="bd acc">{{ v.peft_type }}</span>{% endif %}
+      {% if v and v.r is not none %}<span class="bd">r{{ v.r }}{% if v.lora_alpha %} · α{{ v.lora_alpha|int }}{% endif %}</span>{% endif %}
+      <span class="bd" title="{{ a.base_model }}">{{ a.base_model|short_model }}</span>
+      <span class="bd">{{ a.license }}{% if a.license_flags.commercial %} · commercial ok{% endif %}</span>
+      {% if verdict %}{{ m.compat_badge(verdict, profile.name) }}{% endif %}
+      {% if a.status != "listed" %}{{ m.status_badge(a.status) }}{% endif %}
+    </div>
+  </div>
+  <div class="actions">
+    <div class="row">
+      {% if user and a.status == "listed" %}
+      <details class="pop">
+        <summary class="btn pri">＋ Add to pool</summary>
+        <div class="popb">
+          {% if my_pools %}
+          <form method="post" action="/pools/add-member" class="stack" style="gap:8px">
+            {{ m.csrf_input() }}<input type="hidden" name="adapter" value="{{ a.ref }}">
+            <div class="f"><label for="ap-pool">pool <span class="hint">{{ a.base_model|short_model }}</span></label>
+              <select id="ap-pool" class="in" name="pool">{% for p in my_pools %}<option value="{{ p.ref }}">{{ p.ref }} · {{ p.members }} members</option>{% endfor %}</select></div>
+            <div class="f"><label for="ap-alias">alias <span class="hint">controller name</span></label><input id="ap-alias" class="in" name="alias" value="{{ alias }}" pattern="[a-z][a-z0-9_]{0,47}" required></div>
+            <div class="f"><label for="ap-prio">preload priority <span class="hint">lower loads first</span></label><input id="ap-prio" class="in" type="number" name="preload_priority" placeholder="auto"></div>
+            <button class="btn pri" type="submit">Add pinned {{ a.ref }}</button>
+          </form>
+          {% else %}<p class="muted" style="font-size:12px">You have no active {{ a.base_model|short_model }} pool yet.</p>{% endif %}
+          <a class="lnk" href="/pools/new?add={{ a.ref|urlencode }}&amp;base_model={{ a.base_model|urlencode }}">New pool with this adapter →</a>
+        </div>
+      </details>
+      {% endif %}
+      <button class="btn ghost" type="button" title="Copy the REST URL" data-copy="{{ base_url }}/v1/adapters/{{ a.namespace }}/{{ a.name }}" onclick="navigator.clipboard && navigator.clipboard.writeText(this.dataset.copy)">Copy REST <span class="mono">GET /v1/adapters/{{ a.namespace }}/{{ a.name }}</span></button>
+      {% if manager and a.status != "unlisted" %}
+      <details class="pop">
+        <summary class="btn dz">Unlist</summary>
+        <form class="popb" method="post" action="/a/{{ a.namespace }}/{{ a.name }}/unlist">
+          {{ m.csrf_input() }}
+          <div class="f"><label for="ul-reason">reason <span class="hint">optional, shown to curators</span></label><input id="ul-reason" class="in" name="reason" maxlength="500" placeholder="superseded by @2"></div>
+          <small class="muted">{{ hf_note }} Pinned pools keep resolving.</small>
+          <button class="btn dz" type="submit">Unlist {{ a.namespace }}/{{ a.name }}</button>
+        </form>
+      </details>
+      {% elif manager %}
+      <form method="post" action="/a/{{ a.namespace }}/{{ a.name }}/restore" class="inline">{{ m.csrf_input() }}<button class="btn ok" type="submit">Restore</button></form>
+      {% endif %}
+    </div>
+    {% if manager %}<small>{{ hf_note }}</small>{% endif %}
+  </div>
+</div>
+
+{% if a.status == "unlisted" %}<div class="flash warn">Unlisted: hidden from search and new pools; existing pinned pools still resolve.{% if a.unlist_reason %} Reason: {{ a.unlist_reason }}{% endif %}</div>
+{% elif a.status == "pending_review" %}<div class="flash warn">Pending curator review: only you and curators can see this adapter.</div>
+{% elif a.status == "rejected" %}<div class="flash bad">Rejected by a curator. Edit the card and publish a new version.</div>{% endif %}
+
+<dl class="kv">
+  {{ m.kv("ref", a.ref) }}
+  {{ m.kv("pinned revision", v.hf_revision if v and v.hf_revision else "— (not resolved yet)", "sha") }}
+  {{ m.kv("base_model", a.base_model) }}
+  {{ m.kv("task / domains", a.task ~ " / " ~ a.domains|join(", ")) }}
+  {{ m.kv("weights", ("adapter_model.safetensors · " ~ (v.size_bytes|human_bytes) ~ (" · " ~ v.dtype if v.dtype else "")) if v else "—") }}
+  {{ m.kv("registered", (a.created_at|dt("%Y-%m-%d")) ~ " · @" ~ a.owner) }}
+  {{ m.kv("languages", a.languages|join(", ") or "—") }}
+  {{ m.kv("upstream author", a.provenance.upstream_author or "—") }}
+  {{ m.kv("card revision", a.card_revision) }}
+</dl>
+
+<div class="g2">
+  <div class="stack">
+    <div class="card utbox">
+      <h3>Capability card {{ m.untrusted() }}</h3>
+      <dl class="capf">
+        <dt>summary</dt><dd>{{ a.card.capability_summary }}</dd>
+        <dt>use_when</dt><dd><ul>{% for x in a.card.use_when %}<li>{{ x }}</li>{% endfor %}</ul></dd>
+        <dt>avoid_when</dt><dd><ul>{% for x in a.card.avoid_when %}<li>{{ x }}</li>{% endfor %}</ul></dd>
+        <dt>examples</dt><dd>{% for x in a.card.example_inputs %}<span class="ex">{{ x }}</span>{% endfor %}</dd>
+        <dt>output</dt><dd>{{ a.card.output_format }}</dd>
+        <dt>invocation</dt><dd class="mono">{{ a.card.invocation_mode }}</dd>
+        {% if a.card.system_prompt %}<dt>system_prompt</dt><dd><span class="ex">{{ a.card.system_prompt }}</span></dd>{% endif %}
+        {% if a.card.prompt_template %}<dt>template</dt><dd><span class="ex">{{ a.card.prompt_template }}</span></dd>{% endif %}
+      </dl>
+    </div>
+    <div class="card utbox">
+      <h3>Description {{ m.untrusted() }}</h3>
+      <p class="t2" style="white-space:pre-wrap;margin:0">{{ a.description }}</p>
+    </div>
+    <div class="card">
+      <h3>Evaluations {{ m.self_reported("self-reported · not re-run") }}</h3>
+      {% if v and v.evals %}
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th style="padding-left:0">Benchmark</th><th>Metric</th><th>Value</th><th>Δ base</th><th>n</th></tr></thead>
+        <tbody>{% for e in v.evals %}
+          <tr><td class="mono" style="padding-left:0">{{ e.dataset }}{% if e.dataset_split %} ({{ e.dataset_split }}){% endif %}{% if e.is_primary %} <span class="tag">primary</span>{% endif %}</td>
+          <td class="mono t2">{{ e.metric }}{% if not e.higher_is_better %} ↓{% endif %}</td><td class="mono">{{ e.value|num(3) }}</td>
+          <td class="mono {{ 'okc' if e.delta_vs_base and e.delta_vs_base > 0 else 't2' }}">{{ e.delta_vs_base|signed(3) }}</td><td class="mono muted">{{ e.n_samples or "—" }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% else %}<p class="muted" style="font-size:12px;margin:0">No evals reported{% if manager and v and v.status == "valid" %} · <a class="lnk" href="/a/{{ a.namespace }}/{{ a.name }}/v/{{ v.version }}#evals">add one</a>{% endif %}.</p>{% endif %}
+    </div>
+    <div class="card">
+      <h3>Versions <em class="mono t2">pinned SHAs</em></h3>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th style="padding-left:0">Version</th><th>Revision</th><th>Status</th><th>Created</th></tr></thead>
+        <tbody>{% for ver in a.versions|reverse %}
+          <tr><td style="padding-left:0"><a class="nm" href="/a/{{ a.namespace }}/{{ a.name }}/v/{{ ver.version }}">@{{ ver.version }}</a></td>
+          <td class="mono acc">{% if ver.hf_revision and v %}<a class="lnk" href="https://huggingface.co/{{ v.hf_repo_id }}/tree/{{ ver.hf_revision }}{% if v.hf_subfolder %}/{{ v.hf_subfolder }}{% endif %}" rel="noopener" target="_blank">{{ ver.hf_revision|short_sha }}</a>{% else %}{{ ver.hf_revision|short_sha }}{% endif %}</td>
+          <td>{{ m.status_badge(ver.status) }}</td><td class="mono t2 nw">{{ ver.created_at|dt("%Y-%m-%d") }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h3>Compatibility {% if profile %}<em class="mono t2">vs server profile {{ profile.name }}</em>{% endif %}</h3>
+      {% if verdict %}
+      <ul class="chk">{% for r in rows %}<li><span class="i {{ r.cls }}">{{ r.icon }}</span><span>{{ r.label }}</span><span class="v">{{ r.value }}</span></li>{% endfor %}</ul>
+      {% set vc = {"pass": "", "warn": "w", "fail": "f"}[verdict.result] %}
+      <div class="verdict {{ vc }}"><span class="dot{{ ' w' if vc == 'w' else (' b' if vc == 'f' else '') }}"></span>
+        {% if verdict.result == "fail" %}Not loadable on {{ profile.name }}: fix the failed checks or pick another profile
+        {% else %}Loadable via lora_controller on {{ profile.name }} (vLLM {{ profile.engine_version or "" }}, max_lora_rank {{ profile.max_lora_rank }}){% endif %}</div>
+      {% elif user %}<p class="muted" style="font-size:12px;margin:0">Add a <a class="lnk" href="/settings/profiles">server profile</a> to check this adapter against your vLLM server.</p>
+      {% else %}<p class="muted" style="font-size:12px;margin:0"><a class="lnk" href="/login">Sign in</a> and add a server profile to see a compat checklist.</p>{% endif %}
+    </div>
+    <div class="card">
+      <h3>adapter_config.json {% if v %}<em class="muted">auto-extracted @{{ v.hf_revision|short_sha }}</em>{% endif %}</h3>
+      {% if v and v.config_json %}<pre>{{ v.config_json|json_hl }}</pre>{% else %}<p class="muted" style="font-size:12px;margin:0">Not extracted yet{% if v %} (version {{ v.status }}){% endif %}.</p>{% endif %}
+    </div>
+    {% if v and v.download %}
+    <div class="card">
+      <h3>Download <em class="mono t2">pinned · sha256 verified</em></h3>
+      <pre class="wrap">{{ v.download.snippet }}</pre>
+      <ul class="chk" style="margin-top:8px">{% for f in v.download.files %}<li><span class="i">↓</span><span class="mono" style="font-size:12px;overflow-wrap:anywhere">{{ f.path }}</span><span class="v">{{ f.size|human_bytes if f.size else "" }} {{ f.sha256|short_sha(12) if f.sha256 else "" }}</span></li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if v %}<a class="btn ghost" href="/a/{{ a.namespace }}/{{ a.name }}/v/{{ v.version }}">Validation report for @{{ v.version }} →</a>{% endif %}
+  </div>
+</div>
+{% endblock %}

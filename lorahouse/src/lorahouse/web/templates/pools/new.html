@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}New pool{% endblock %}
+{% block main %}
+<div class="top"><div class="crumbs"><a href="/pools">pools</a> / <b>new</b></div></div>
+{{ m.errbox(error) }}
+<form method="post" action="/pools/new" class="stack">
+  {{ m.csrf_input() }}
+  <div class="form">
+    <div class="f"><label for="pn-name">name <i>*</i><span class="hint">a-z 0-9 -</span></label>
+      <input id="pn-name" class="in" name="name" value="{{ values.name }}" required pattern="[a-z0-9][a-z0-9-]{1,62}" placeholder="clinical-legal-pipeline"></div>
+    <div class="f"><label for="pn-base">base model <i>*</i><span class="hint">locks every member</span></label>
+      <input id="pn-base" class="in" name="base_model" value="{{ values.base_model }}" list="base-models" required placeholder="Qwen/Qwen2.5-7B-Instruct">
+      <datalist id="base-models">{% for b in base_models %}<option value="{{ b }}">{% endfor %}</datalist></div>
+    <div class="f full"><label for="pn-desc">description<span class="hint">≤ 1000 chars</span></label>
+      <textarea id="pn-desc" class="in" name="description" maxlength="1000">{{ values.description }}</textarea></div>
+    <div class="f"><span class="lbl">visibility</span>
+      <div class="checks"><label><input type="radio" name="visibility" value="public"{% if values.visibility != "private" %} checked{% endif %}> public</label>
+      <label><input type="radio" name="visibility" value="private"{% if values.visibility == "private" %} checked{% endif %}> private</label></div></div>
+  </div>
+  <div class="card">
+    <h3>Members <em class="mono t2">ref@version is pinned at add time · alias = controller adapter name</em></h3>
+    <div class="memrow mono muted" style="font-size:11px"><span>adapter ref</span><span>alias</span><span>priority</span></div>
+    {% set members = values.members or [] %}
+    {% for i in range(rows) %}{% set mem = members[i] if i < members|length else {} %}
+    <div class="memrow">
+      <input class="in" name="m_ref_{{ i }}" value="{{ mem.adapter or '' }}" placeholder="curated/qwen25-sql@1" aria-label="Member {{ i + 1 }} ref">
+      <input class="in" name="m_alias_{{ i }}" value="{{ mem.alias or '' }}" placeholder="auto" pattern="[a-z][a-z0-9_]{0,47}" aria-label="Member {{ i + 1 }} alias">
+      <input class="in" type="number" name="m_prio_{{ i }}" value="{{ mem.preload_priority if mem.preload_priority is not none else '' }}" placeholder="{{ i + 1 }}" aria-label="Member {{ i + 1 }} priority">
+    </div>
+    {% endfor %}
+    <p class="muted" style="font-size:12px;margin:8px 0 0">Find refs in the <a class="lnk" href="/adapters">catalog</a>; members must be listed and share the base model. Lower priority numbers preload first. Add more members later from the pool page.</p>
+  </div>
+  <div class="row l"><button class="btn pri" type="submit">Create pool</button><a class="btn ghost" href="/pools">Cancel</a></div>
+</form>
+{% endblock %}

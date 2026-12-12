@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Audit log{% endblock %}
+{% block main %}
+<div class="top"><div class="crumbs">admin / <b>audit log</b></div></div>
+<form class="fgrid mb" method="get" action="/admin/audit" role="search" style="margin-top:0">
+  <div class="f"><label for="au-actor">actor <span class="hint">username or id</span></label><input id="au-actor" class="in" name="actor" value="{{ filters.actor or '' }}"></div>
+  <div class="f"><label for="au-action">action <span class="hint">exact or prefix*</span></label><input id="au-action" class="in" name="action" value="{{ filters.action or '' }}" placeholder="adapter.*"></div>
+  <div class="f"><label for="au-target">target <span class="hint">type:id or id</span></label><input id="au-target" class="in" name="target" value="{{ filters.target or '' }}"></div>
+  <div class="f"><label for="au-since">since <span class="hint">ISO date</span></label><input id="au-since" class="in" name="since" value="{{ filters.since or '' }}" placeholder="2026-12-01"></div>
+  <div class="f full row l"><button class="btn" type="submit">Filter</button><a class="btn ghost" href="/admin/audit">Reset</a></div>
+</form>
+<div class="card flush">
+  <h3>Events <em class="mono t2">newest first · {{ page.items|length }} shown</em></h3>
+  <div class="tw"><table>
+    <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Target</th><th>Result</th><th>Details</th></tr></thead>
+    <tbody>
+    {% for e in page.items %}
+      {% set key = keys.get(e.actor_api_key_id) %}
+      <tr>
+        <td class="mono t2 nw">{{ e.ts|dt("%m-%d %H:%M:%S") }}</td>
+        <td class="who"><em>{{ e.actor_type }}</em>{% if key %}{{ key.name }} <span class="muted">lh_{{ key.prefix }}</span>{% elif e.actor_user_id %}@{{ users.get(e.actor_user_id, (e.actor_user_id|string)[:8]) }}{% else %}system{% endif %}</td>
+        <td class="mono">{{ e.action }}</td>
+        <td class="mono t2"><div class="ell" style="max-width:220px" title="{{ e.target_type }}:{{ e.target_id }}">{{ e.details.get("ref") or e.details.get("pool") or ((e.target_type or "") ~ ":" ~ ((e.target_id or "")[:12])) }}</div></td>
+        <td>{% if e.outcome == "ok" %}<span class="cp ok">✓ ok</span>{% else %}<span class="cp bad">✗ {{ e.outcome }}{% if e.details.get("code") %} · {{ e.details.get("code") }}{% endif %}</span>{% endif %}</td>
+        <td>{% if e.details %}<details><summary class="mono muted" style="cursor:pointer;font-size:11px">{{ e.details|length }} field(s)</summary><pre class="wrap" style="margin-top:6px;max-width:420px">{{ e.details|json_hl }}</pre></details>{% endif %}<span class="sub">{{ e.request_id or "" }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="empty">No events match.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% if next_url %}<div class="pager"><a class="btn sm" href="{{ next_url }}">Older →</a></div>{% endif %}
+{% endblock %}

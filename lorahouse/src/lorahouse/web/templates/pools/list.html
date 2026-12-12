@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Pools{% endblock %}
+{% block main %}
+<div class="top">
+  <div class="crumbs">pools / <b>all</b></div>
+  <div class="topr">{% if user %}<a class="btn pri" href="/pools/new">＋ New pool</a>{% endif %}</div>
+</div>
+<form class="row l mb" method="get" action="/pools" role="search">
+  <input class="in" style="max-width:280px" name="q" value="{{ query.q or '' }}" placeholder="filter by name or description" aria-label="Filter pools">
+  <select class="in" style="max-width:260px" name="base_model" aria-label="Base model">
+    <option value="">any base model</option>
+    {% for b in settings.base_models %}<option value="{{ b }}"{% if query.base_model == b %} selected{% endif %}>{{ b }}</option>{% endfor %}
+  </select>
+  {% if user %}<label class="checks"><input type="checkbox" name="owner" value="{{ user.hf_username }}"{% if query.owner %} checked{% endif %}> mine only</label>{% endif %}
+  <button class="btn" type="submit">Filter</button>
+</form>
+<div class="tw narrow">
+  <table>
+    <thead><tr><th>Pool</th><th>Base model</th><th>Members</th><th>Revision</th><th>Visibility</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for p in items %}
+      <tr{% if p.status == "archived" %} class="dim"{% endif %}>
+        <td><a class="nm" href="/p/{{ p.ref }}">{{ p.ref }}</a>{% if p.has_unlisted_members %}<span class="warnline">⚠ has unlisted members (pinned, still resolve)</span>{% endif %}</td>
+        <td class="mono nw" title="{{ p.base_model }}">{{ p.base_model|short_model }}</td>
+        <td class="mono">{{ p.members }}</td>
+        <td class="mono t2">r{{ p.revision }}</td>
+        <td class="mono t2">{{ p.visibility }}</td>
+        <td>{% if p.status == "active" %}<span class="bd ok">active</span>{% else %}{{ m.status_badge(p.status) }}{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="empty">No pools yet.{% if user %} <a class="lnk" href="/pools/new">Build one</a> from catalog adapters.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Sign in{% endblock %}
+{% block main %}
+<div class="login">
+  <div class="card">
+    <h3>Sign in to LoRA House</h3>
+    {% if user %}<p class="t2" style="font-size:13px">Signed in as <b class="mono">@{{ user.hf_username }}</b>. <a class="lnk" href="{{ next }}">Continue →</a></p>{% endif %}
+    {% if hf_enabled %}
+    <a class="btn pri hfbtn" href="/auth/login?next={{ next|urlencode }}">🤗 Sign in with Hugging Face</a>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Scopes: <span class="mono">openid profile email</span>. Uploading files later asks once for write access:
+      <a class="lnk" href="/auth/login?write=1&amp;next={{ next|urlencode }}">sign in with write access</a>.</p>
+    {% else %}
+    <p class="muted" style="font-size:12px;margin:0">Hugging Face OAuth is not configured on this server (set <span class="mono">HF_OAUTH_CLIENT_ID</span> and <span class="mono">HF_OAUTH_CLIENT_SECRET</span>).</p>
+    {% endif %}
+  </div>
+  {% if dev_login %}
+  <div class="card" style="border-style:dashed">
+    <h3>Dev login <em class="mono warnc">LH_DEV_LOGIN=true · never in production</em></h3>
+    <form method="get" action="/auth/dev-login" class="form">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="f"><label for="dl-user">username</label><input id="dl-user" class="in" name="username" value="dev" maxlength="39" required></div>
+      <div class="f"><label for="dl-role">role</label><select id="dl-role" class="in" name="role">{% for r in roles %}<option{% if r == "admin" %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+      <div class="f full"><button class="btn" type="submit">Sign in locally</button></div>
+    </form>
+  </div>
+  {% endif %}
+  <p class="muted" style="font-size:12px;text-align:center">Agents and scripts don't sign in here: they use a scoped API key (see the Agent view).</p>
+</div>
+{% endblock %}
