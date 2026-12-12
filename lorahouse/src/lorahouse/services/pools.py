@@ -578,7 +578,8 @@ def controller_tags(adapter: Adapter) -> list[str]:
 def controller_entry(resolved: ResolvedMember, base_model: str) -> ControllerEntry:
     """Render the controller ``AdapterMeta`` written for one member (spec §10.3).
 
-    ``path`` stays empty: the controller downloads the pinned HF source itself.
+    ``path`` stays empty: the controller downloads the pinned HF source itself
+    and checks the safetensors file against ``sha256``.
 
     Args:
         resolved: Member with version and adapter.
@@ -599,6 +600,7 @@ def controller_entry(resolved: ResolvedMember, base_model: str) -> ControllerEnt
         tags=controller_tags(adapter),
         system_prompt=adapter.card_system_prompt or "",
         prompt_template=adapter.card_prompt_template or "",
+        sha256=version.safetensors_sha256,
     )
 
 

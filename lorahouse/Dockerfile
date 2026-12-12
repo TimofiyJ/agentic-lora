@@ -4,7 +4,8 @@ FROM python:3.12-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_SYSTEM_PYTHON=1 \
-    HF_HOME=/data/hf-cache
+    HF_HOME=/data/hf-cache \
+    FASTEMBED_CACHE_PATH=/data/hf-cache/fastembed
 
 COPY --from=ghcr.io/astral-sh/uv:0.9.21 /uv /usr/local/bin/uv
 

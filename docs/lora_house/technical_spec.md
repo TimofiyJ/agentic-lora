@@ -834,6 +834,7 @@ A reverse proxy and TLS (Caddy) sit in front of `api` and `mcp` for public deplo
 | `LH_RATE_LIMITS` | api | JSON override of §12.5, bucket → `"<n>/<period>"` or `"unlimited"`; buckets `anonymous`, `read`, `write`, `pull`, `delete`, `upload`, `runner`, `auth` |
 | `LH_TRUSTED_PROXIES` | api | Comma-separated CIDRs whose `X-Forwarded-For` is honoured for the client IP; empty (default) = use the peer address |
 | `LH_UPLOAD_DAILY_BYTES` | api | `21474836480` (20 GiB per user, rolling 24 h; `0` disables) |
+| `LH_DB_POOL_SIZE` | api | `40` (SQLAlchemy pool, +10 overflow; keep ≥ the 40-thread request threadpool) |
 | `LH_LOG_LEVEL`, `LH_OTEL_ENDPOINT` | all | `INFO`, unset |
 | `LORAHOUSE_URL`, `LORAHOUSE_API_KEY` | mcp (stdio), runner | none |
 | `RUNNER_PROFILE_ID`, `CONTROLLER_URL` | runner | none, `http://lora-controller:8001` |
@@ -922,10 +923,10 @@ Exit criteria for the MVP: US1–US10 pass, an agent through MCP alone can searc
 
 | Fact | Source | Impact |
 |---|---|---|
-| Registry schema `adapters: {name: {path="", hf_repo, revision, subfolder, description, rank, base_model, tags=[], passthrough=false, system_prompt="", prompt_template=""}}`; an entry needs `path` or `hf_repo` | `models.py` `AdapterMeta`, `registry.py` | Runner writes pinned HF sources with `path` empty (§10.3); ownership is the `lorahouse` tag, no sidecar |
+| Registry schema `adapters: {name: {path="", hf_repo, revision, subfolder, sha256, description, rank, base_model, tags=[], passthrough=false, system_prompt="", prompt_template=""}}`; an entry needs `path` or `hf_repo` | `models.py` `AdapterMeta`, `registry.py` | Runner writes pinned HF sources with `path` empty (§10.3); ownership is the `lorahouse` tag, no sidecar |
 | Registry write API: `GET /registry/adapters[/{name}]`, `PUT /registry/adapters/{name}` (`If-None-Match: *` create-only, `If-Match`/`expected_path` precondition on `path` → 409; invalid entry or rank > `MAX_LORA_RANK` → 422), `DELETE /registry/adapters/{name}` (unloads first) | `app.py`, `registry.py` | Runner never edits `adapters.yaml`; preconditions keep it off hand-written entries |
 | Writes and `POST /registry/reload` validate the whole file before swapping (ruamel round-trip, comments kept, atomic replace); a bad file returns 422 and keeps the previous registry | `registry.py` | No backup/rollback logic in LoRA House |
-| Pinned HF sources are downloaded by the controller on first load into `{ADAPTERS_DIR}/{hf_repo}/{revision}/{subfolder}`; download failure → 502 | `sources.py`, `app.py` | `ADAPTERS_DIR` must be visible to vLLM at the same path; HF token lives with the controller |
+| Pinned HF sources are downloaded by the controller on first load into `{ADAPTERS_DIR}/{hf_repo}/{revision}/{subfolder}`, only `adapter_config.json` + `adapter_model.safetensors` (never `*.bin`/`*.pt`/`*.pkl`); no safetensors → 502 `no_safetensors`, other download failure → 502; optional `sha256` is verified (streamed, cached per source), mismatch deletes the copy → 502 `sha256_mismatch`; load response carries `download_ms` (null on cache hit) | `sources.py`, `app.py` | `ADAPTERS_DIR` must be visible to vLLM at the same path; runner sends `sha256` and reads `download_ms`; token from `CONTROLLER_HF_TOKEN` or process `HF_TOKEN` (`.env` `HF_TOKEN` ignored) |
 | `POST /adapters/{name}/load`: no body needed; `already_loaded` short-circuit; capacity check, LRU eviction and load are serialized under one lock | `app.py` | Sequential loads; idempotent re-pull |
 | `GET /health` → `{status, vllm_reachable, loaded_adapters, max_loras, max_lora_rank, adapters_dir, registered_adapters}` | `app.py` | Preflight, rank pre-check, profile refresh |
 | `GET /adapters/loaded` → `{name: {loaded_at, last_used, use_count, rank, description}}` | `app.py` | Capacity plan, LRU order for `evict_non_pool`, verification |
@@ -951,13 +952,15 @@ Recorded from the workstream reports. These override the sections above until fo
 | Audit log | Append-only via trigger (`lorahouse.audit_maintenance=on` allows retention deletes); page and REST are admin-only (decided 2026-12-12) | REVOKE (§12.3); curators (§9) |
 | Admin/curator routes | Browser session only; API keys get 403 `session_required` | §7.7 |
 | Register | HF SHA resolved inside the request (immediate 424 / 409 `already_registered`); worker does the rest | worker only (§4.3) |
-| Validation (register path) | `training_args.bin` → warning `pickle_file_ignored`; saved tokenizer files → warning `tokenizer_files_ignored` (approved 2026-12-12). Weight pickles (`adapter_model.*`), `added_tokens.json` and anything on the upload path stay errors; real vocab changes are still caught by `non_lora_tensors` / `modules_to_save` | errors (§6.1) |
+| Validation (register path) | `training_args.bin` → warning `pickle_file_ignored`; saved tokenizer files → warning `tokenizer_files_ignored` (approved 2026-12-12). Weight pickles (`adapter_model.*`) and anything on the upload path stay errors; `added_tokens.json` is a warning `added_tokens_match_base` only when every token equals the base tokenizer's `added_tokens_decoder` entry with the same id (approved 2026-12-12), otherwise `vocab_change_unsupported`; real vocab changes are still caught by `non_lora_tensors` / `modules_to_save` | errors (§6.1) |
+| License source | For subfolder adapters, the HF license is read from the subfolder README front matter (falls back to the repo card); the AM seed records the subfolder license (17 entries Apache-2.0, decided 2026-12-12) | repo card (§6.4) |
 | License | `other` accepted (commercial/derivatives flags off, info finding); `unknown`/empty rejected | reject `other` (§6.4) |
 | Card vs versions | New versions don't change the card; card edits only via PATCH (`card_revision`+1, re-flag, re-embed); uploaded README ignored except `license:` | §7.2 |
 | Versions list | No separate list route (versions in adapter detail) | §7.2 |
 | Restore | Returns to the pre-unlist status, not always `listed` | §4.3 |
 | Review | Curators may also reject `listed` adapters | §7.7 |
 | Search | Uses the highest *valid* version (also for `@latest`); ef_search 200 when pgvector iterative scan is unavailable; with `q` + non-relevance sort, `q` picks candidates and sort orders them | §11 |
+| Lexical query | Plain `q` → OR of its stemmed lexemes (`plainto_tsquery` with `&` rewritten to OR), ranked by `ts_rank_cd` and max-normalised, so a card matching any term is an FTS candidate and more matched terms score higher; `q` with quotes, `OR` or `-term` keeps `websearch_to_tsquery` (2026-12-13) | `websearch_to_tsquery` for every query, which ANDs all words (§11 step 2) |
 | Compat | SQL predicate widened to match the Python engine (modules_to_save, size, regex target_modules, passthrough, aliases); no dtype/quantisation check | §7.4, §11 |
 | Server profiles | Strictly owner-only (others, curators included, get 404); delete → 409 `profile_in_use` while pull jobs are active, otherwise also deletes finished pull jobs | §7.4, §12.2 |
 | Embeddings | fastembed (ONNX) bge-small in extra `embed`; `LH_EMBED_BACKEND` selects real/fake | sentence-transformers (§11) |

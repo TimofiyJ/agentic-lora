@@ -12,6 +12,21 @@ Environment variables:
     ADAPTERS_DIR:     Where pinned HF adapter sources are downloaded; must be
                       readable by vLLM at the same path (default: ./adapter_cache)
     VLLM_TIMEOUT:     HTTP timeout in seconds (default: 30)
+    CONTROLLER_HF_TOKEN: Hugging Face token for pinned HF downloads; may be
+                      set in .env. Falls back to ``HF_TOKEN`` from the real
+                      process environment, then to huggingface_hub's stored
+                      login token.
+
+A ``.env`` file is loaded for the variables above without overriding the
+process environment. ``HF_TOKEN`` and ``HUGGING_FACE_HUB_TOKEN`` in ``.env``
+are ignored, so a repo-root ``.env`` written for other tools never silently
+authenticates the controller's downloads; use ``CONTROLLER_HF_TOKEN`` instead.
+
+Pinned HF downloads fetch only ``adapter_config.json`` and
+``adapter_model.safetensors`` (see ``sources.py``). An adapter's optional
+``sha256`` is checked against the safetensors file; a mismatch deletes the
+cached copy and fails the load with 502 ``sha256_mismatch``. The load
+response carries ``download_ms`` (null when nothing was downloaded).
 
 Prompt templates:
     An adapter with a non-empty ``prompt_template`` (must contain ``{prompt}``,
@@ -27,21 +42,34 @@ Prompt templates:
 """
 
 import asyncio
+import logging
 import os
 import re
 from contextlib import asynccontextmanager
 
 import httpx
-from dotenv import load_dotenv
+from dotenv import dotenv_values, find_dotenv
 from fastapi import FastAPI, Header, HTTPException, Query
 
-load_dotenv()
+_HF_TOKEN_VARS = ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN")
+
+
+def _load_dotenv_without_hf_token() -> None:
+    """Load ``.env`` like ``load_dotenv()`` (no override), skipping HF token variables."""
+    for key, value in dotenv_values(find_dotenv()).items():
+        if value is not None and key not in _HF_TOKEN_VARS and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_dotenv_without_hf_token()
 
 from .client import VLLMClient
+from .models import AdapterMeta, AdapterStatus, InferRequest, LoadAdapterRequest
 from .registry import AdapterRegistry, RegistryConflict, RegistryError
 from .scheduler import AdapterScheduler
-from .sources import AdapterSourceError, AdapterSourceResolver
-from .models import AdapterMeta, AdapterStatus, InferRequest, LoadAdapterRequest
+from .sources import AdapterSourceError, AdapterSourceResolver, ResolvedSource
+
+log = logging.getLogger("uvicorn.error").getChild("lora_controller")
 
 
 registry: AdapterRegistry
@@ -50,7 +78,7 @@ vllm: VLLMClient
 resolver: AdapterSourceResolver
 load_lock: asyncio.Lock
 
-_SOURCE_FIELDS = ("path", "hf_repo", "revision", "subfolder", "passthrough", "base_model")
+_SOURCE_FIELDS = ("path", "hf_repo", "revision", "subfolder", "sha256", "passthrough", "base_model")
 _TEMPLATE_PLACEHOLDER_RE = re.compile(r"\{(prompt|system_prompt)\}")
 
 
@@ -63,7 +91,10 @@ async def lifespan(app: FastAPI):
     )
     scheduler = AdapterScheduler(int(os.getenv("MAX_LORAS", "4")))
     vllm = VLLMClient(os.getenv("VLLM_URL", "http://localhost:8000"), float(os.getenv("VLLM_TIMEOUT", "30")))
-    resolver = AdapterSourceResolver(os.getenv("ADAPTERS_DIR", "./adapter_cache"))
+    resolver = AdapterSourceResolver(
+        os.getenv("ADAPTERS_DIR", "./adapter_cache"),
+        token=os.getenv("CONTROLLER_HF_TOKEN") or os.getenv("HF_TOKEN") or None,
+    )
     load_lock = asyncio.Lock()
     yield
 
@@ -156,14 +187,16 @@ async def load_adapter(name: str, body: LoadAdapterRequest | None = None):
         body: Optional request body carrying the ``load_inplace`` flag.
 
     Returns:
-        ``{"status": "loaded" | "already_loaded", "adapter": name}``.
+        ``{"status": "loaded" | "already_loaded", "adapter": name,
+        "download_ms": int | None}``; ``download_ms`` is set only when HF
+        files were fetched for this load.
 
     Raises:
         HTTPException: 404 if the adapter is not in the registry, 502 if its
-            pinned HF source cannot be downloaded.
+            pinned HF source cannot be downloaded or fails the sha256 check.
     """
-    status = await _ensure_loaded(name, load_inplace=body.load_inplace if body else False)
-    return {"status": status, "adapter": name}
+    status, download_ms = await _ensure_loaded(name, load_inplace=body.load_inplace if body else False)
+    return {"status": status, "adapter": name, "download_ms": download_ms}
 
 
 @app.post("/adapters/{name}/unload")
@@ -387,24 +420,33 @@ def _require(name: str) -> AdapterMeta:
     return meta
 
 
-async def _resolve(meta: AdapterMeta) -> str:
+async def _resolve(name: str, meta: AdapterMeta) -> ResolvedSource:
     """Return the vLLM ``lora_path`` for an adapter, downloading pinned HF sources.
 
     Args:
+        name: Adapter name, used in logs.
         meta: Adapter metadata.
 
+    Returns:
+        The resolved source with its ``download_ms``.
+
     Raises:
-        HTTPException: 502 if the HF source cannot be resolved.
+        HTTPException: 502 if the HF source cannot be resolved or verified;
+            the detail starts with the error code, e.g. ``sha256_mismatch:``.
     """
     if meta.passthrough:
-        return meta.path
+        return ResolvedSource(meta.path)
     try:
-        return await resolver.resolve(meta)
+        source = await resolver.resolve(meta)
     except AdapterSourceError as e:
+        log.warning("adapter %s source failed: %s", name, e)
         raise HTTPException(status_code=502, detail=str(e))
+    if source.download_ms is not None:
+        log.info("adapter %s downloaded from %s in download_ms=%d", name, meta.hf_repo, source.download_ms)
+    return source
 
 
-async def _ensure_loaded(name: str, load_inplace: bool = False) -> str:
+async def _ensure_loaded(name: str, load_inplace: bool = False) -> tuple[str, int | None]:
     """Load an adapter if needed, evicting the LRU adapter when at capacity.
 
     HF downloads happen before taking the load lock so a slow download does
@@ -416,21 +458,26 @@ async def _ensure_loaded(name: str, load_inplace: bool = False) -> str:
         load_inplace: Passed to vLLM to hot-swap weights.
 
     Returns:
-        ``"loaded"`` or ``"already_loaded"``.
+        ``("loaded" | "already_loaded", download_ms)``; ``download_ms`` is
+        None unless HF files were fetched during this call.
 
     Raises:
         HTTPException: 404 if not registered, 502 if the HF source fails.
     """
     if scheduler.is_loaded(name):
-        return "already_loaded"
+        return "already_loaded", None
     meta = _require(name)
-    lora_path = await _resolve(meta)
+    source = await _resolve(name, meta)
+    download_ms = source.download_ms
     async with load_lock:
         if scheduler.is_loaded(name):
-            return "already_loaded"
+            return "already_loaded", download_ms
         current = _require(name)
         if current != meta:
-            meta, lora_path = current, await _resolve(current)
+            meta, source = current, await _resolve(name, current)
+            if source.download_ms is not None:
+                download_ms = (download_ms or 0) + source.download_ms
+        lora_path = source.path
         if scheduler.at_capacity():
             victim = scheduler.eviction_candidate()
             if victim:
@@ -439,7 +486,8 @@ async def _ensure_loaded(name: str, load_inplace: bool = False) -> str:
             vllm_meta = meta if lora_path == meta.path else meta.model_copy(update={"path": lora_path})
             await vllm.load_adapter(name, vllm_meta, load_inplace=load_inplace)
         scheduler.record_load(name, meta)
-    return "loaded"
+    log.info("adapter %s loaded (download_ms=%s)", name, download_ms)
+    return "loaded", download_ms
 
 
 async def _evict(name: str) -> None:

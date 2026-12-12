@@ -15,6 +15,7 @@ from lorahouse.runner.clients import ControllerClient, ControllerError
 OWNER_TAG = "lorahouse"
 CONFLICT_PREFIX = "lh_"
 SOURCE_KEYS = ("hf_repo", "revision", "subfolder")
+SAFETENSORS_FILE = "adapter_model.safetensors"
 LAZY_NOTE = "registered; the controller auto-loads it on /infer/{name} with LRU eviction"
 
 Emit = Callable[..., None]
@@ -39,6 +40,7 @@ class Member:
     meta: dict[str, Any]
     name: str | None = None
     state: str | None = None
+    download_ms: int | None = None
     load_ms: int | None = None
     note: str | None = None
     error_code: str | None = None
@@ -50,7 +52,7 @@ class Member:
     def result(self) -> dict[str, Any]:
         """``PullMemberResult`` body."""
         out = {"alias": self.alias, "ref": self.ref, "state": self.state or "failed", "name": self.name}
-        for key in ("load_ms", "note", "error_code"):
+        for key in ("download_ms", "load_ms", "note", "error_code"):
             if getattr(self, key) is not None:
                 out[key] = getattr(self, key)
         return out
@@ -61,11 +63,13 @@ def owned(entry: dict[str, Any]) -> bool:
     return OWNER_TAG in (entry.get("tags") or [])
 
 
-def desired_meta(entry: dict[str, Any]) -> dict[str, Any]:
+def desired_meta(entry: dict[str, Any], sha256: str | None = None) -> dict[str, Any]:
     """Full ``AdapterMeta`` body for a manifest ``controller_entry`` (``path`` empty, pinned HF source).
 
     Args:
         entry: The manifest's controller entry.
+        sha256: Fallback safetensors digest (the member's ``sha256`` map) for
+            entries rendered before ``controller_entry.sha256`` existed.
 
     Returns:
         A dict with every ``AdapterMeta`` field, the ownership tag included.
@@ -78,6 +82,7 @@ def desired_meta(entry: dict[str, Any]) -> dict[str, Any]:
         "hf_repo": entry.get("hf_repo"),
         "revision": entry.get("revision"),
         "subfolder": (entry.get("subfolder") or "").strip("/") or None,
+        "sha256": entry.get("sha256") or sha256 or None,
         "description": entry["description"],
         "rank": entry["rank"],
         "base_model": entry["base_model"],
@@ -120,7 +125,12 @@ class JobExecutor:
         """
         options = job.get("options") or {}
         members = [
-            Member(alias=m["alias"], ref=m["ref"], priority=m["preload_priority"], meta=desired_meta(m["controller_entry"]))
+            Member(
+                alias=m["alias"],
+                ref=m["ref"],
+                priority=m["preload_priority"],
+                meta=desired_meta(m["controller_entry"], (m.get("sha256") or {}).get(SAFETENSORS_FILE)),
+            )
             for m in sorted(job["manifest"]["members"], key=lambda m: (m["preload_priority"], m["alias"]))
         ]
         error_code: str | None = None
@@ -282,8 +292,10 @@ class JobExecutor:
                 self.emit("load", alias=m.alias, status="error", ms=_ms(t0), message=exc.detail)
                 continue
             m.load_ms = _ms(t0)
+            m.download_ms = resp.get("download_ms")
             m.state = "already_loaded" if resp.get("status") == "already_loaded" else "loaded"
-            self.emit("load", alias=m.alias, ms=m.load_ms, message=resp.get("status"))
+            msg = f"{resp.get('status')}" + (f" (download {m.download_ms} ms)" if m.download_ms is not None else "")
+            self.emit("load", alias=m.alias, ms=m.load_ms, message=msg)
         for m in registered:
             if m.state is None:
                 m.state = "registered_lazy"

@@ -40,12 +40,24 @@ Numbers:
 - **Audit log:** kept admin-only (decided).
 - **Validator change approved:** `training_args.bin` and tokenizer files are warnings on the register path (spec Appendix B).
 
+## Full seed run (2026-12-12)
+- All 99 validated in about 3 min (32/min, no HF 429s). Result: 94 valid, 5 invalid; 37 listed, 62 pending review.
+- Fixed: the license check now reads the subfolder README (`ingest.py`).
+- Decided and implemented afterwards:
+  - `added_tokens.json` that only repeats the base special tokens is accepted. This makes qwen25-regex, qwen25-regex-v1-step50 and Med-REFL valid. Checked live against the real files.
+  - The 17 subfolder-Apache adapters are recorded as Apache-2.0.
+- Truly invalid, as expected:
+  - qwen25-pii: empty weights.
+  - qwen25-smiles-cpt: lm_head saved in full, mixed dtype, 2.67 GiB.
+- Valid but incompatible: qwen25-smiles-midtrain (rank 128 > 64).
+
 ## Open
-1. **Controller:**
-   - downloads the whole subfolder, including tokenizer files and `training_args.bin`;
-   - doesn't verify the sha256 of the safetensors against the pinned value;
-   - always reports `download_ms` as null;
-   - `load_dotenv()` picks up `HF_TOKEN` from the repo-root `.env`.
-2. **Search outliers:** occasional 2–3 s searches, not reproduced.
+1. ~~Controller hardening~~ (done 2026-12-12): only `adapter_config.json` and `adapter_model.safetensors` are downloaded; optional `sha256` is verified (LoRA House sends `safetensors_sha256`); `download_ms` is reported; `HF_TOKEN` is no longer read from `.env` (use `CONTROLLER_HF_TOKEN`).
+2. ~~Search~~ (done 2026-12-13):
+   - **Outliers:** caused by waiting for a DB connection under concurrency. The pool size is now `LH_DB_POOL_SIZE`, default 40.
+   - **Startup:** a background warm-up embeds one query, then runs `gc.freeze()`.
+   - **Multi-word queries:** now match lexically (OR tsquery).
+   - **Docker:** the fastembed cache is persisted (`FASTEMBED_CACHE_PATH`).
+   - **Latency (one at a time):** p99 259 → 198 ms; first query on an empty cache 10.8 s → 0.27 s, once the warm-up has finished.
 3. **Testing policy:** no unit tests; integration, regression or live tests only, once testing resumes. The old test files in `lorahouse/tests/` have not been run against the merged code.
 4. **Later:** E2E on Vast.ai (vLLM 0.28 + controller); full 99-adapter seed run; optional untrusted wrapping in `src/orchestrator/planner.py` (changes benchmark results).

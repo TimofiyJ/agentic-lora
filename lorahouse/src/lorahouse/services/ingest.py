@@ -9,6 +9,7 @@ Every HF call goes through ``huggingface_hub`` and its shared HTTP client
 """
 
 import hashlib
+import json
 import re
 import shutil
 import uuid
@@ -136,6 +137,7 @@ class Artifact:
         size_bytes: Size of the weights file.
         sha256: sha256 of the weights file.
         hf_license: ``license`` from the HF card, if any.
+        added_tokens_raw: ``added_tokens.json`` bytes, if present (register path only).
     """
 
     filenames: list[str]
@@ -145,6 +147,7 @@ class Artifact:
     size_bytes: int | None = None
     sha256: str | None = None
     hf_license: Any = None
+    added_tokens_raw: bytes | None = None
 
 
 @dataclass
@@ -181,7 +184,11 @@ def validate_artifact(
         The result.
     """
     res = ArtifactResult()
-    res.findings += v.check_files(art.filenames, source=source)
+    tokens_are_base = False
+    if source == "register" and art.added_tokens_raw is not None:
+        base_tokens = base_added_tokens(settings.hf_endpoint, declared_base_model)
+        tokens_are_base = base_tokens is not None and v.added_tokens_match_base(art.added_tokens_raw, base_tokens)
+    res.findings += v.check_files(art.filenames, source=source, added_tokens_are_base=tokens_are_base)
     cfg, cfg_findings = v.parse_config(art.config_raw)
     res.findings += cfg_findings
     if cfg is not None:
@@ -212,6 +219,29 @@ def validate_artifact(
         res.findings += [f for f in v.check_license(license, hf_license=art.hf_license)[1] if f.code == "license_mismatch_hf"]
     res.fields.update(safetensors_sha256=art.sha256, size_bytes=art.size_bytes)
     return res
+
+
+@lru_cache(maxsize=32)
+def base_added_tokens(hf_endpoint: str, base_model: str) -> dict[str, int] | None:
+    """The base model's added/special tokens from its ``tokenizer_config.json``, cached per process.
+
+    Args:
+        hf_endpoint: HF endpoint.
+        base_model: Base model repo id.
+
+    Returns:
+        ``{token: id}``, or None when the config cannot be read (the strict rule then applies).
+    """
+    url = f"{hf_endpoint.rstrip('/')}/{base_model}/resolve/main/tokenizer_config.json"
+    try:
+        cfg = json.loads(read_range(url, 0, 2 * 1024 * 1024))
+    except (HfHubHTTPError, httpx2.HTTPError, ValueError, UnicodeDecodeError) as exc:
+        log.warning("ingest.base_tokens_unavailable", base_model=base_model, error=type(exc).__name__)
+        return None
+    decoder = cfg.get("added_tokens_decoder") if isinstance(cfg, dict) else None
+    if not isinstance(decoder, dict):
+        return None
+    return {d["content"]: int(i) for i, d in decoder.items() if isinstance(d, dict) and "content" in d}
 
 
 def _hf_api(settings: Settings, token: str | None = None) -> HfApi:
@@ -283,7 +313,9 @@ def fetch_hf_artifact(settings: Settings, repo_id: str, sha: str, subfolder: str
     """Fetch file metadata, the config and the safetensors header of a pinned HF folder.
 
     Uses ``model_info(files_metadata=True)`` for LFS sha256 and size, then two
-    range reads (``bytes=0-7`` and the header).
+    range reads (``bytes=0-7`` and the header). For a subfolder, the license is
+    read from the subfolder's own ``README.md`` front matter when it declares one,
+    falling back to the repo card.
 
     Args:
         settings: Settings.
@@ -299,8 +331,13 @@ def fetch_hf_artifact(settings: Settings, repo_id: str, sha: str, subfolder: str
     siblings = {s.rfilename[len(prefix) :]: s for s in info.siblings or [] if s.rfilename.startswith(prefix)}
     card = info.card_data.to_dict() if info.card_data is not None else {}
     art = Artifact(filenames=sorted(siblings), hf_license=card.get("license"))
+    if prefix and v.README_FILE in siblings:
+        readme = read_range(_file_url(settings, repo_id, sha, prefix + v.README_FILE), 0, SMALL_FILE_MAX)
+        art.hf_license = _readme_license(readme) or art.hf_license
     if v.CONFIG_FILE in siblings:
         art.config_raw = read_range(_file_url(settings, repo_id, sha, prefix + v.CONFIG_FILE), 0, v.MAX_CONFIG_BYTES + 1)
+    if "added_tokens.json" in siblings:
+        art.added_tokens_raw = read_range(_file_url(settings, repo_id, sha, prefix + "added_tokens.json"), 0, SMALL_FILE_MAX)
     weights = siblings.get(v.WEIGHTS_FILE)
     if weights is not None:
         url = _file_url(settings, repo_id, sha, prefix + v.WEIGHTS_FILE)

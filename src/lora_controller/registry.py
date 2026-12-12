@@ -24,7 +24,7 @@ from ruamel.yaml.scalarstring import DoubleQuotedScalarString, ScalarString
 from .models import AdapterMeta
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
-_QUOTED_KEYS = {"description", "system_prompt", "prompt_template"}
+_QUOTED_KEYS = {"description", "system_prompt", "prompt_template", "sha256"}
 
 
 class RegistryError(ValueError):

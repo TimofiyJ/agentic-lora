@@ -70,11 +70,11 @@ adapters:
     peft_type: LORA
     r: 64
     target_modules: 7
-  notes: adapter_config names a local non-Instruct base (/home/yangzongxian/zongxian/Models/qwen2.5-7b),
-    while the README claims Qwen/Qwen2.5-7B-Instruct; confirm the base before serving. Repo files include
-    trainer_log.jsonl and a training_rewards_accuracies.png plot, which hints at preference training,
-    but the README says SFT. adapter_config names a local non-Instruct base path (/home/yangzongxian/zongxian/Models/qwen2.5-7b);
-    confirm the base model (spec Q8).
+  notes: adapter_config names a local non-Instruct base path (/home/yangzongxian/zongxian/Models/qwen2.5-7b)
+    while the README claims Qwen/Qwen2.5-7B-Instruct; confirm the base model before serving (spec Q8).
+    Repo files include trainer_log.jsonl and a training_rewards_accuracies.png plot, which hints at preference
+    training, but the README says SFT. Ships added_tokens.json with only the 22 base Qwen2.5 special tokens
+    (accepted as added_tokens_match_base).
 - name: bash-v2
   subfolder: qwen2.5-7b/bash_v2
   card: draft
@@ -1643,6 +1643,7 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
+  license: Apache-2.0
 - name: qwen25-flowertune-med
   subfolder: qwen2.5-7b/qwen25_flowertune_med
   card: full
@@ -1776,9 +1777,10 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: README licence is apache-2.0, not MIT. Otherwise documented (data, benchmark, small gain).
+  notes: Otherwise documented (data, benchmark, small gain).
   training_datasets:
   - HuggingFaceTB/cosmopedia
+  license: Apache-2.0
 - name: qwen25-json-schema-v23-sft
   subfolder: qwen2.5-7b/qwen25_json_schema_v23_sft
   card: draft
@@ -1813,10 +1815,11 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: README reports a regression vs base (-10.7 pp, p=0.011). README licence is apache-2.0, not MIT.
-    Task inferred from benchmark (schema-validated outputs).
+  notes: README reports a regression vs base (-10.7 pp, p=0.011). Task inferred from benchmark (schema-validated
+    outputs).
   training_datasets:
   - epfl-dlab/JSONSchemaBench
+  license: Apache-2.0
 - name: qwen25-kernel-v2
   subfolder: qwen2.5-7b/qwen25_kernel_v2
   card: full
@@ -1992,9 +1995,10 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: README reports a regression vs base (-18.7 pp, p=1.8e-4). README licence is apache-2.0, not MIT.
+  notes: README reports a regression vs base (-18.7 pp, p=1.8e-4).
   training_datasets:
   - ise-uiuc/Magicoder-OSS-Instruct-75K
+  license: Apache-2.0
 - name: qwen25-marketing
   subfolder: qwen2.5-7b/qwen25_marketing_v1
   card: draft
@@ -2028,10 +2032,10 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: README reports a regression vs base (MMLU marketing -4.3 pp). README licence is apache-2.0, not
-    MIT.
+  notes: README reports a regression vs base (MMLU marketing -4.3 pp).
   training_datasets:
   - HuggingFaceTB/cosmopedia
+  license: Apache-2.0
 - name: qwen25-math-reasoning-v23-sft
   subfolder: qwen2.5-7b/qwen25_math_reasoning_v23_sft
   card: draft
@@ -2065,10 +2069,10 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: 'README: REGRESSED -28.7 pp (p=2.6e-12) vs base on GSM8K + MATH-500. Subfolder README license
-    apache-2.0 vs repo MIT.'
+  notes: 'README: REGRESSED -28.7 pp (p=2.6e-12) vs base on GSM8K + MATH-500.'
   training_datasets:
   - AI-MO/NuminaMath-CoT
+  license: Apache-2.0
 - name: qwen25-medical-genetics-v2
   subfolder: qwen2.5-7b/qwen25_medical_genetics_v2
   card: draft
@@ -2138,6 +2142,7 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
+  license: Apache-2.0
 - name: qwen25-mermaid
   subfolder: qwen2.5-7b/qwen25_mermaid_v1
   card: full
@@ -2205,10 +2210,10 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: 'README: +5.72 pp MCQ on MusicTheoryBench (p=0.048); 36.8% manual blind. Subfolder README license
-    apache-2.0 vs repo MIT.'
+  notes: 'README: +5.72 pp MCQ on MusicTheoryBench (p=0.048); 36.8% manual blind.'
   training_datasets:
   - m-a-p/MusicPile-sft
+  license: Apache-2.0
 - name: qwen25-openapi-v23-sft
   subfolder: qwen2.5-7b/qwen25_openapi_v23_sft
   card: draft
@@ -2242,7 +2247,8 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: README reports a regression vs base (-39.0 pp, p=4.6e-7). README licence is apache-2.0, not MIT.
+  notes: README reports a regression vs base (-39.0 pp, p=4.6e-7).
+  license: Apache-2.0
 - name: qwen25-philosophy
   subfolder: qwen2.5-7b/qwen25_philosophy_v1
   card: draft
@@ -2275,10 +2281,10 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: README reports a regression vs base (MMLU philosophy -10.9 pp). README licence is apache-2.0,
-    not MIT.
+  notes: README reports a regression vs base (MMLU philosophy -10.9 pp).
   training_datasets:
   - HuggingFaceTB/cosmopedia
+  license: Apache-2.0
 - name: qwen25-pii
   subfolder: qwen2.5-7b/qwen25_pii
   card: draft
@@ -2381,10 +2387,11 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: README licence is apache-2.0, not MIT. Gain is marginal (+0.9 pp); trained on mental-health dialogue
-    data, so watch for counselling-style answers.
+  notes: Gain is marginal (+0.9 pp); trained on mental-health dialogue data, so watch for counselling-style
+    answers.
   training_datasets:
   - marmikpandya/mental-health
+  license: Apache-2.0
 - name: qwen25-quantum
   subfolder: qwen2.5-7b/qwen25_quantum_v1_grpo
   card: full
@@ -2666,6 +2673,8 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
+  notes: Ships added_tokens.json with only the 22 base Qwen2.5 special tokens and no embed_tokens/lm_head
+    tensors (accepted as added_tokens_match_base).
 - name: qwen25-regex-v1-step50
   subfolder: qwen2.5-7b/qwen25_regex_v1_step50
   card: full
@@ -2698,7 +2707,8 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: Early training-step checkpoint.
+  notes: Early training-step checkpoint. Ships added_tokens.json with only the 22 base Qwen2.5 special
+    tokens and no embed_tokens/lm_head tensors (accepted as added_tokens_match_base).
 - name: qwen25-router-v2
   subfolder: qwen2.5-7b/qwen25_router_v2
   card: draft
@@ -2762,10 +2772,10 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: README reports a regression vs base (-8.7 pp, p=0.07, not significant at 0.05). README licence
-    is apache-2.0, not MIT.
+  notes: README reports a regression vs base (-8.7 pp, p=0.07, not significant at 0.05).
   training_datasets:
   - ise-uiuc/Magicoder-OSS-Instruct-75K
+  license: Apache-2.0
 - name: qwen25-sociology
   subfolder: qwen2.5-7b/qwen25_sociology_v1
   card: draft
@@ -2798,10 +2808,10 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: README reports a regression vs base (MMLU sociology -7.5 pp). README licence is apache-2.0, not
-    MIT.
+  notes: README reports a regression vs base (MMLU sociology -7.5 pp).
   training_datasets:
   - HuggingFaceTB/cosmopedia
+  license: Apache-2.0
 - name: qwen25-sparql
   subfolder: qwen2.5-7b/qwen25_sparql_v1
   card: full
@@ -3116,8 +3126,8 @@ adapters:
     peft_type: LORA
     r: 32
     target_modules: 7
-  notes: README licence is apache-2.0, not MIT. Its README documents data, benchmark and a gain, so it
-    is otherwise full-card quality.
+  notes: Its README documents data, benchmark and a gain, so it is otherwise full-card quality.
+  license: Apache-2.0
 - name: qwen25at-graphql
   subfolder: qwen2.5-7b/qwen25at-graphql
   card: draft
@@ -3149,8 +3159,8 @@ adapters:
     peft_type: LORA
     r: 16
     target_modules: 7
-  notes: README licence is apache-2.0, not MIT. README recipe says r=32 but adapter_config has r=16; not
-    formally evaluated.
+  notes: README recipe says r=32 but adapter_config has r=16; not formally evaluated.
+  license: Apache-2.0
 - name: qwen25at-kubernetes
   subfolder: qwen2.5-7b/qwen25at-kubernetes
   card: draft
@@ -3183,8 +3193,8 @@ adapters:
     peft_type: LORA
     r: 16
     target_modules: 7
-  notes: README licence is apache-2.0, not MIT. README recipe says r=32 but adapter_config has r=16; not
-    formally evaluated.
+  notes: README recipe says r=32 but adapter_config has r=16; not formally evaluated.
+  license: Apache-2.0
 - name: qwen25at-observability
   subfolder: qwen2.5-7b/qwen25at-observability
   card: draft
@@ -3218,8 +3228,8 @@ adapters:
     peft_type: LORA
     r: 16
     target_modules: 7
-  notes: README licence is apache-2.0, not MIT. README recipe says r=32 but adapter_config has r=16; not
-    formally evaluated.
+  notes: README recipe says r=32 but adapter_config has r=16; not formally evaluated.
+  license: Apache-2.0
 - name: regex-v2
   subfolder: qwen2.5-7b/regex_v2
   card: draft

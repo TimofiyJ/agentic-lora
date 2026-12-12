@@ -131,6 +131,7 @@ class ControllerEntry(Schema):
     revision: str | None = None
     subfolder: str | None = None
     prompt_template: str = ""
+    sha256: str | None = None
 
 
 class ManifestMember(Schema):

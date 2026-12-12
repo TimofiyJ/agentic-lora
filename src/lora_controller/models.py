@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 _HF_REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 class AdapterMeta(BaseModel):
@@ -12,13 +13,16 @@ class AdapterMeta(BaseModel):
     An adapter's weights come from ``path`` (local directory or HF repo ID,
     passed verbatim to vLLM) or, when ``path`` is empty, from a pinned
     Hugging Face source (``hf_repo`` + ``revision`` + ``subfolder``) that the
-    controller downloads into ``ADAPTERS_DIR`` on first load.
+    controller downloads into ``ADAPTERS_DIR`` on first load. For such a
+    source, an optional ``sha256`` pins the expected digest of
+    ``adapter_model.safetensors``; it is ignored for local ``path`` entries.
     """
 
     path: str = ""
     hf_repo: str | None = None
     revision: str | None = None
     subfolder: str | None = None
+    sha256: str | None = None
     description: str
     rank: int = Field(ge=0)
     base_model: str
@@ -55,6 +59,16 @@ class AdapterMeta(BaseModel):
             return None
         if "\\" in value or any(part in ("", ".", "..") for part in value.split("/")):
             raise ValueError(f"invalid subfolder '{value}', must be a relative path without '..'")
+        return value
+
+    @field_validator("sha256")
+    @classmethod
+    def _check_sha256(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return None
+        value = value.strip().lower()
+        if not _SHA256_RE.match(value):
+            raise ValueError("sha256 must be 64 hex characters")
         return value
 
     @field_validator("prompt_template")

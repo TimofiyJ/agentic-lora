@@ -145,12 +145,35 @@ def report(findings: Iterable[Finding]) -> list[dict[str, Any]]:
     return [f.to_dict() for f in findings]
 
 
-def check_files(filenames: Iterable[str], *, source: Literal["register", "upload"]) -> list[Finding]:
+def added_tokens_match_base(added_raw: bytes, base_tokens: Mapping[str, int]) -> bool:
+    """Whether ``added_tokens.json`` only repeats the base model's special tokens with the same ids.
+
+    Args:
+        added_raw: ``added_tokens.json`` bytes (``{token: id}``).
+        base_tokens: The base tokenizer's added tokens (``{token: id}``).
+
+    Returns:
+        True when every entry exists in the base with the same id; False on any new token or bad JSON.
+    """
+    try:
+        added = json.loads(added_raw)
+    except (ValueError, UnicodeDecodeError):
+        return False
+    if not isinstance(added, dict) or not added:
+        return False
+    return all(isinstance(i, int) and base_tokens.get(t) == i for t, i in added.items())
+
+
+def check_files(
+    filenames: Iterable[str], *, source: Literal["register", "upload"], added_tokens_are_base: bool = False
+) -> list[Finding]:
     """Check the file list of the adapter folder (spec §6.1).
 
     Args:
         filenames: Names relative to the adapter (sub)folder; nested paths are ignored.
         source: ``register`` (extra files are ignored) or ``upload`` (strict allowlist).
+        added_tokens_are_base: ``added_tokens.json`` was checked to only repeat the base model's
+            special tokens; on the register path it is then a warning, not a vocabulary change.
 
     Returns:
         Findings.
@@ -169,9 +192,14 @@ def check_files(filenames: Iterable[str], *, source: Literal["register", "upload
         out.append(warn("pickle_file_ignored", "Pickle files other than weights are ignored and never deserialised", files=side_pickles))
     vocab = [n for n in names if n in VOCAB_FILES]
     # Saved tokenizer copies are normal; real vocab changes show as embed_tokens/lm_head tensors or modules_to_save.
-    hard_vocab = [n for n in vocab if n == "added_tokens.json" or source == "upload"]
+    hard_vocab = [
+        n for n in vocab if source == "upload" or (n == "added_tokens.json" and not added_tokens_are_base)
+    ]
     if hard_vocab:
         out.append(error("vocab_change_unsupported", "Tokenizer files indicate a vocabulary change", files=hard_vocab))
+    if "added_tokens.json" in vocab and "added_tokens.json" not in hard_vocab:
+        out.append(warn("added_tokens_match_base", "added_tokens.json only repeats the base model's special tokens",
+                        files=["added_tokens.json"]))  # fmt: skip
     if len(vocab) > len(hard_vocab):
         soft = [n for n in vocab if n not in hard_vocab]
         out.append(warn("tokenizer_files_ignored", "Tokenizer files are ignored; vocabulary changes are caught by the tensor checks", files=soft))

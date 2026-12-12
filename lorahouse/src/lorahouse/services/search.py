@@ -10,6 +10,7 @@ row is a candidate (pure browse).
 import base64
 import binascii
 import json
+import re
 import time
 import uuid
 from dataclasses import dataclass
@@ -17,7 +18,18 @@ from datetime import datetime
 from typing import Any
 
 from prometheus_client import Histogram
-from sqlalchemy import Select, and_, func, literal_column, select, text, union
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Text,
+    and_,
+    func,
+    literal_column,
+    select,
+    text,
+    union,
+)
+from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session, aliased, join
 
 from lorahouse.auth.principal import Principal
@@ -47,6 +59,7 @@ VECTOR_TOP_K = 200
 LEXICAL_TOP_K = 50
 HNSW_EF_SEARCH = 100
 TS_CONFIG = literal_column("'english'::regconfig")
+WEBSEARCH_SYNTAX = re.compile(r'"|\bOR\b|(?:^|\s)-\S')
 
 SEARCH_LATENCY = Histogram("search_latency_seconds", "Adapter search latency", ["mode"])
 SEARCH_RESULTS = Histogram("search_results_count", "Adapter search result count", buckets=(0, 1, 5, 10, 20, 50))
@@ -196,6 +209,22 @@ def _tune_hnsw(session: Session) -> None:
         session.execute(text("SELECT set_config('hnsw.ef_search', :v, true)"), {"v": str(VECTOR_TOP_K)})
 
 
+def lexical_query(q: str) -> ColumnElement[Any]:
+    """Full-text query for ``q`` (spec §11, Appendix B).
+
+    Args:
+        q: The search text.
+
+    Returns:
+        ``websearch_to_tsquery(q)`` when ``q`` uses its operators (quotes, ``OR``,
+        ``-term``); otherwise an OR over the stemmed lexemes, so a card matching any
+        term is a candidate and ``ts_rank_cd`` favours cards matching more of them.
+    """
+    if WEBSEARCH_SYNTAX.search(q):
+        return func.websearch_to_tsquery(TS_CONFIG, q)
+    return func.replace(func.plainto_tsquery(TS_CONFIG, q).cast(Text), " & ", " | ").cast(TSQUERY)
+
+
 class _Query:
     """FROM clause and hard filters shared by every candidate query."""
 
@@ -248,7 +277,7 @@ class _Query:
 def _candidates(session: Session, query: _Query, q: str | None, embedder: Embedder) -> list[Candidate]:
     if q:
         qv = embedder.embed_query(q)
-        tsq = func.websearch_to_tsquery(TS_CONFIG, q)
+        tsq = lexical_query(q)
         dist = Adapter.embedding.cosine_distance(qv)
         lex = func.ts_rank_cd(Adapter.search_tsv, tsq)
         vec_ids = (

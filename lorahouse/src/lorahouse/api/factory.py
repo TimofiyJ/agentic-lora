@@ -1,5 +1,8 @@
 """FastAPI application factory: middleware, error handlers, routers, health."""
 
+import gc
+import threading
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -26,6 +29,7 @@ from lorahouse.config import SESSION_MAX_AGE_SECONDS, Settings, get_settings
 from lorahouse.db import make_engine, make_sessionmaker
 from lorahouse.errors import install_error_handlers
 from lorahouse.logging import RequestIdMiddleware, configure_logging
+from lorahouse.services.embeddings import get_embedder
 from lorahouse.web import STATIC_DIR
 from lorahouse.web import router as web_router
 
@@ -50,12 +54,13 @@ def create_app(
     """
     settings = settings or get_settings()
     configure_logging(settings.log_level)
-    engine = engine or make_engine(settings.database_url)
+    engine = engine or make_engine(settings.database_url, pool_size=settings.db_pool_size)
     session_factory = session_factory or make_sessionmaker(engine)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.http_client = httpx.AsyncClient(timeout=15)
+        threading.Thread(target=_warm_up, args=(settings,), name="embed-warmup", daemon=True).start()
         try:
             yield
         finally:
@@ -108,6 +113,24 @@ def create_app(
         return JSONResponse({"status": "ok" if ok else "unavailable", "checks": checks}, status_code=200 if ok else 503)
 
     return app
+
+
+def _warm_up(settings: Settings) -> None:
+    """Load the query embedder off the request path, then freeze startup objects out of GC scans.
+
+    Args:
+        settings: Selects the embedder backend and model.
+    """
+    started = time.perf_counter()
+    try:
+        get_embedder(settings).embed_query("warm up")
+    except Exception:
+        log.warning("embed_warmup_failed", exc_info=True)
+        return
+    if not gc.get_freeze_count():
+        gc.collect()
+        gc.freeze()
+    log.info("embed_warmup_done", seconds=round(time.perf_counter() - started, 2))
 
 
 def _db_ok(engine: Engine) -> bool:

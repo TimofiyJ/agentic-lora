@@ -97,6 +97,13 @@ class Settings(BaseSettings):
         description="Per-user upload bytes in a rolling 24 h; 0 disables the cap.",
     )
 
+    db_pool_size: int = Field(
+        40,
+        ge=1,
+        validation_alias=AliasChoices("LH_DB_POOL_SIZE", "db_pool_size"),
+        description="API connection pool size; keep it at least the 40-thread request threadpool.",
+    )
+
     log_level: str = Field("INFO", validation_alias=AliasChoices("LH_LOG_LEVEL", "log_level"))
     otel_endpoint: str | None = Field(None, validation_alias=AliasChoices("LH_OTEL_ENDPOINT", "otel_endpoint"))
 

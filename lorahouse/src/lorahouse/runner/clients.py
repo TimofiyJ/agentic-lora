@@ -90,7 +90,7 @@ class ControllerClient:
         return self._call("DELETE", f"/registry/adapters/{name}", headers={"If-Match": '""'}).json()
 
     def load(self, name: str) -> dict[str, Any]:
-        """``POST /adapters/{name}/load`` with no body: ``{"status": "loaded"|"already_loaded"}``."""
+        """``POST /adapters/{name}/load`` with no body: ``{"status": "loaded"|"already_loaded", "download_ms": int|None}``."""
         return self._call("POST", f"/adapters/{name}/load").json()
 
     def unload(self, name: str) -> dict[str, Any]:
