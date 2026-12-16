@@ -224,3 +224,6 @@ __marimo__/
 
 benchmarks/results/
 docs/superpowers/*
+.venv-controller/
+adapter_cache/
+

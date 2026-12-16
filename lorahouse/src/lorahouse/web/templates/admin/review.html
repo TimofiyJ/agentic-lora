@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Review queue{% endblock %}
+{% block main %}
+<div class="top">
+  <div class="crumbs">admin / <b>review queue</b></div>
+  <div class="topr"><span class="pill">{{ queue.items|length }} pending</span></div>
+</div>
+<div class="tw">
+  <table>
+    <thead><tr><th>Adapter</th><th>Owner</th><th>Capability summary</th><th>Injection flags</th><th>Validation</th><th>Submitted</th><th></th></tr></thead>
+    <tbody>
+    {% for it in queue.items %}
+      <tr>
+        <td><a class="nm" href="/a/{{ it.ref }}">{{ it.ref }}</a></td>
+        <td class="mono t2">@{{ it.owner }}</td>
+        <td><span class="utxt" style="display:block;max-width:320px">{{ it.capability_summary }}</span><span class="sub">{{ m.untrusted() }}</span></td>
+        <td>{% if it.injection_flags %}{% for k, val in it.injection_flags.items() %}<span class="tag" style="color:var(--warn)" title="{{ val|tojson }}">{{ k }}</span>{% endfor %}{% else %}<span class="muted mono">none</span>{% endif %}</td>
+        <td class="mono nw"><span class="{{ 'badc' if it.validation.errors else 'okc' }}">{{ it.validation.errors }} err</span> · <span class="{{ 'warnc' if it.validation.warnings else 't2' }}">{{ it.validation.warnings }} warn</span></td>
+        <td class="mono t2 nw">{{ it.created_at|ago }}</td>
+        <td class="nw">
+          <form method="post" action="/admin/review/{{ it.ref }}/approve" class="inline">{{ m.csrf_input() }}<button class="btn sm ok" type="submit">Approve</button></form>
+          <details class="pop" style="display:inline-block">
+            <summary class="btn sm dz">Reject</summary>
+            <form class="popb" method="post" action="/admin/review/{{ it.ref }}/reject">
+              {{ m.csrf_input() }}
+              <div class="f"><label for="rj-{{ loop.index }}">reason <i>*</i><span class="hint">shown to the owner</span></label><input id="rj-{{ loop.index }}" class="in" name="reason" required maxlength="500" placeholder="card contains instructions to the model"></div>
+              <button class="btn dz" type="submit">Reject {{ it.ref }}</button>
+            </form>
+          </details>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="empty">Nothing to review. Flagged or untrusted-publisher adapters land here after validation.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted" style="font-size:12px;margin-top:10px">Open an adapter to read its full card before approving. A side-by-side card diff against the previous revision is not available yet.</p>
+{% endblock %}

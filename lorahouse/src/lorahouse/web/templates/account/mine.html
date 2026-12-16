@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}My adapters{% endblock %}
+{% block main %}
+<div class="top">
+  <div class="crumbs">me / <b>adapters</b></div>
+  <div class="topr"><a class="btn pri" href="/publish">＋ Publish</a></div>
+</div>
+{% if not total %}<div class="card empty">You have not published any adapters yet. <a class="lnk" href="/publish">Register an HF repo</a> to get started.</div>{% endif %}
+{% for status, rows in groups.items() if rows %}
+<div class="card flush mb">
+  <h3>{{ status|replace("_", " ") }} <em class="mono t2">{{ rows|length }}</em></h3>
+  <div class="tw"><table style="min-width:640px">
+    <thead><tr><th>Adapter</th><th>Base model</th><th>Latest version</th><th>Updated</th><th>Notes</th></tr></thead>
+    <tbody>{% for a in rows %}{% set lv = latest.get(a.id) %}
+      <tr><td><a class="nm" href="/a/{{ a.namespace }}/{{ a.name }}">{{ a.namespace }}/{{ a.name }}</a></td>
+        <td class="mono nw" title="{{ a.base_model }}">{{ a.base_model|short_model }}</td>
+        <td>{% if lv %}<a class="lnk mono" href="/a/{{ a.namespace }}/{{ a.name }}/v/{{ lv.version }}">@{{ lv.version }}</a> {{ m.status_badge(lv.status.value) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="mono t2 nw">{{ a.updated_at|ago }}</td>
+        <td class="mono" style="font-size:12px">
+          {% if a.review_note %}<span class="{{ 'badc' if status == 'rejected' else 't2' }}">review: {{ a.review_note }}</span>{% endif %}
+          {% if a.injection_flags %}<span class="warnline">flags: {{ a.injection_flags.keys()|join(", ") }}</span>{% endif %}
+          {% if a.unlist_reason %}<span class="sub">unlisted: {{ a.unlist_reason }}</span>{% endif %}
+          {% if status == "pending_review" and not a.review_note %}<span class="sub">awaiting curator review</span>{% endif %}
+        </td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{% set fails = v.validation_report|selectattr("level", "equalto", "error")|list %}
+{% set warns = v.validation_report|selectattr("level", "equalto", "warn")|list %}
+{% set running = v.status == "validating" %}
+<div class="ci{{ ' run' if running else (' ok' if v.status == 'valid' else '') }}" id="ci"{% if running %} hx-get="{{ poll_url }}" hx-trigger="every 3s" hx-target="#ci" hx-swap="outerHTML"{% endif %}>
+  <div class="cih">
+    <span class="st">{{ "● RUNNING" if running else ("✓ PASSED" if v.status == "valid" else "✗ FAILURE") }}</span>
+    <span>lorahouse-validate {{ v.ref }}</span>
+    <span class="muted">{{ v.hf_repo_id }}@{{ v.hf_revision|short_sha }}{% if v.hf_subfolder %} · {{ v.hf_subfolder }}{% endif %} · {{ v.ingest_source }} · {{ v.created_at|dt }}</span>
+  </div>
+  <div class="cib">
+    {% for f in v.validation_report %}
+    <div class="ln{% if f.level == 'error' %} fail{% endif %}"><span class="tg {{ {'error': 'f', 'warn': 'w'}.get(f.level, 'p') }}">{{ {'error': 'FAIL', 'warn': 'WARN'}.get(f.level, 'PASS') }}</span><span>{{ f.message }} <span class="d">{{ f.code }}{% if f.details %} · {{ f.details|tojson }}{% endif %}</span></span></div>
+    {% else %}
+    <div class="ln"><span class="tg {{ 'i' if running else 'p' }}">{{ "…" if running else "PASS" }}</span><span>{{ "fetching adapter_config.json and the safetensors header from Hugging Face" if running else "all checks passed with no findings" }}</span></div>
+    {% endfor %}
+  </div>
+  <div class="cif{{ ' run' if running else (' ok' if v.status == 'valid' else '') }}">
+    {% if running %}Validating… this page refreshes when the job finishes.
+    {% else %}Result: {{ fails|length }} failed · {{ warns|length }} warning(s) · {{ v.validation_report|length - fails|length - warns|length }} passed.
+      {% if v.status == "valid" %}Version is valid.{% else %}Version not listed. Fix and register a new revision.{% endif %}{% endif %}
+  </div>
+</div>

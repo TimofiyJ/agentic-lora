@@ -54,7 +54,7 @@ Run each via `vastai execute <INSTANCE_ID> "<cmd>"` — these go through the API
 ```
 python3 -m venv ~/venv
 ~/venv/bin/pip install -q vllm
-~/venv/bin/pip install -q fastapi uvicorn httpx pyyaml python-dotenv rouge-score
+~/venv/bin/pip install -q fastapi uvicorn httpx pyyaml ruamel.yaml python-dotenv rouge-score
 echo 'HF_TOKEN=<HF_TOKEN>' > ~/.env
 ```
 

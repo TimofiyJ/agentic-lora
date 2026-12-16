@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoRA House Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#08090d; --frame:#0d1016; --panel:#12161f; --panel-2:#181d29; --well:#090b10; --rail:#0a0c12;
+  --line:#1f2533; --line-2:#2b3345;
+  --text:#e5e8ef; --text-2:#a7afbf; --muted:#6c7588;
+  --accent:#8a7bff; --accent-hi:#b3a9ff; --accent-bg:rgba(138,123,255,.12); --accent-line:rgba(138,123,255,.45);
+  --ok:#3ccf86; --ok-bg:rgba(60,207,134,.12);
+  --warn:#f2b445; --warn-bg:rgba(242,180,69,.11);
+  --bad:#ff5d6e; --bad-bg:rgba(255,93,110,.11);
+  --syn-key:#9db3ff; --syn-str:#93e2b0; --syn-num:#ffc27d; --syn-bool:#ff9bd2;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,Segoe UI,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --r:8px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.page{max-width:1520px;margin:0 auto;padding:24px 16px 72px}
+.mono{font-family:var(--mono)}
+.muted{color:var(--muted)} .t2{color:var(--text-2)}
+.okc{color:var(--ok)} .warnc{color:var(--warn)} .badc{color:var(--bad)} .acc{color:var(--accent-hi)}
+h1,h2,h3,h4{margin:0;font-weight:600}
+
+.banner{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:14px 18px;border:1px solid var(--accent-line);border-radius:12px;background:linear-gradient(90deg,var(--accent-bg),transparent 70%);margin-bottom:36px}
+.banner h1{font-size:15px;letter-spacing:.01em}
+.banner h1 b{color:var(--accent-hi);font-weight:600}
+.banner p{margin:0;color:var(--text-2);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:8px}
+
+.slabel{font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 10px 2px;display:flex;align-items:center;gap:10px}
+.slabel::before{content:"";width:18px;height:2px;background:var(--accent)}
+
+.app{display:grid;grid-template-columns:176px minmax(0,1fr) 348px;border:1px solid var(--line);border-radius:12px;background:var(--frame);overflow:hidden;margin-bottom:56px}
+.nav{border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.brand{display:flex;align-items:center;gap:9px;padding:2px 8px 16px}
+.brand b{white-space:nowrap;font-size:14px;font-weight:600;letter-spacing:.01em}
+.brand small{display:block;font:10px var(--mono);color:var(--muted)}
+.nav a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:6px;color:var(--text-2);text-decoration:none;font-size:13px;white-space:nowrap}
+.nav a .ico{width:16px;text-align:center;font-family:var(--mono);color:var(--muted)}
+.nav a .n{margin-left:auto;font:11px var(--mono);color:var(--muted)}
+.nav a.on{background:var(--accent-bg);color:var(--text);box-shadow:inset 2px 0 0 var(--accent)}
+.nav a.on .ico{color:var(--accent-hi)}
+.navfoot{margin-top:auto;padding:14px 8px 0;border-top:1px solid var(--line);font:11px/1.7 var(--mono);color:var(--muted)}
+
+.main{padding:18px 18px 24px;min-width:0}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.crumbs{font:12px var(--mono);color:var(--muted)} .crumbs b{color:var(--text);font-weight:500}
+.topr{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;font:12px var(--mono);padding:4px 10px;border:1px solid var(--line-2);border-radius:999px;color:var(--text-2);background:var(--panel);white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg);flex:none}
+.dot.w{background:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)} .dot.b{background:var(--bad);box-shadow:0 0 0 3px var(--bad-bg)}
+
+.rail{border-left:1px solid var(--line);background:var(--rail);padding:16px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.railh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.railh h4{font:600 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent-hi)}
+.railh span{font:11px var(--mono);color:var(--muted)}
+.rtabs{display:flex;gap:4px;font:11px var(--mono)}
+.rtabs span{padding:3px 8px;border-radius:5px;color:var(--muted);border:1px solid transparent}
+.rtabs span.on{color:var(--text);border-color:var(--line-2);background:var(--panel)}
+.callh{display:flex;justify-content:space-between;gap:8px;font:11px var(--mono);color:var(--muted);margin-bottom:6px}
+.callh b{color:var(--text);font-weight:500}
+.rnote{font-size:12px;color:var(--text-2);border-left:2px solid var(--warn);padding:6px 10px;background:var(--warn-bg);border-radius:0 6px 6px 0}
+
+pre,.code{margin:0;background:var(--well);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;font:12px/1.6 var(--mono);color:var(--text-2);overflow-x:auto;white-space:pre;tab-size:2}
+.k{color:var(--syn-key)} .s{color:var(--syn-str)} .n{color:var(--syn-num)} .b{color:var(--syn-bool)} .c{color:var(--muted)}
+.ut{display:block;margin:2px -14px;padding:2px 14px 2px 12px;border-left:2px solid var(--warn);background:var(--warn-bg)}
+
+.cmd{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--accent-line);border-radius:10px;background:var(--panel);box-shadow:0 0 0 4px var(--accent-bg);font:13px/1.5 var(--mono);flex-wrap:wrap}
+.cmd kbd{font:11px var(--mono);padding:2px 6px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:5px;color:var(--text-2);background:var(--panel-2)}
+.cmd .q{flex:1;min-width:0;overflow-wrap:anywhere}
+.cmd .fn{color:var(--accent-hi)} .cmd .arg{color:var(--muted)}
+.caret{display:inline-block;width:7px;height:15px;background:var(--accent);vertical-align:-2px;margin-left:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 14px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;font:12px var(--mono);padding:3px 9px;border:1px solid var(--line-2);border-radius:999px;color:var(--text-2);background:var(--panel);white-space:nowrap}
+.chip.on{border-color:var(--accent-line);color:var(--text);background:var(--accent-bg)}
+.chip .x{color:var(--muted)}
+.chip.add{border-style:dashed;color:var(--muted);background:transparent}
+.meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font:11px var(--mono);color:var(--muted);margin-bottom:8px}
+
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+.tw table{min-width:860px}
+.tw td.mono,.tw td .mono{font-size:12px}
+.nw{white-space:nowrap}
+.ell{max-width:118px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th{text-align:left;font:500 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:9px 10px;border-bottom:1px solid var(--line);background:var(--panel-2);white-space:nowrap}
+th.so::after{content:" ↕";color:var(--line-2)} th.sd{color:var(--accent-hi)} th.sd::after{content:" ↓";color:var(--accent-hi)}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tr.sel td{background:var(--accent-bg)} tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+tr.dim td{color:var(--muted)} tr.dim .nm{color:var(--text-2)}
+.nm{font:500 13px var(--mono);color:var(--text)}
+.sub{display:block;font:11px var(--mono);color:var(--muted);margin-top:2px}
+.tag{display:inline-block;font:11px var(--mono);padding:1px 6px;border-radius:4px;background:var(--panel-2);border:1px solid var(--line);color:var(--text-2);margin:0 3px 3px 0}
+.sr{font:9.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--warn);border:1px solid rgba(242,180,69,.35);border-radius:3px;padding:0 4px;margin-left:4px;white-space:nowrap}
+.cp{display:inline-flex;gap:6px;align-items:baseline;font:12px var(--mono);white-space:nowrap}
+.cp.ok{color:var(--ok)} .cp.bad{color:var(--bad)}
+.why{display:block;font:11px var(--mono);color:var(--muted);white-space:normal;max-width:118px}
+.sim{display:flex;flex-direction:column;align-items:flex-start;gap:5px;font:12px var(--mono);color:var(--text)}
+.sim i{display:block;width:36px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--accent) calc(var(--v)*100%),var(--line-2) 0)}
+.warnline{display:block;font:11px var(--mono);color:var(--warn);margin-top:2px}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
+.card>h3{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+.card>h3 em{font-style:normal;letter-spacing:0;text-transform:none}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.stack{display:grid;gap:14px}
+
+.head{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
+.head h2{font:600 22px var(--mono);letter-spacing:-.01em}
+.head .repo{font:12.5px var(--mono);color:var(--text-2);margin-top:4px;overflow-wrap:anywhere}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.bd{font:11px var(--mono);padding:2px 8px;border-radius:5px;border:1px solid var(--line-2);color:var(--text-2);white-space:nowrap}
+.bd.ok{color:var(--ok);border-color:rgba(60,207,134,.35);background:var(--ok-bg)}
+.bd.bad{color:var(--bad);border-color:rgba(255,93,110,.35);background:var(--bad-bg)}
+.bd.acc{color:var(--accent-hi);border-color:var(--accent-line);background:var(--accent-bg)}
+.actions{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.actions .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.actions small{font-size:11px;color:var(--muted);text-align:right;max-width:300px}
+.btn{display:inline-flex;align-items:center;gap:7px;font:500 13px var(--sans);padding:7px 13px;border-radius:7px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);white-space:nowrap}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#0c0a1f}
+.btn.dz{background:transparent;color:var(--bad);border-color:rgba(255,93,110,.3)}
+.btn.ghost{background:transparent}
+.btn .mono{font-size:11px;opacity:.75}
+
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.kv div{background:var(--panel);padding:9px 12px;min-width:0}
+.kv dt{font:10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.kv dd{margin:2px 0 0;font:12.5px var(--mono);color:var(--text);overflow-wrap:anywhere}
+.kv dd.sha{color:var(--accent-hi)}
+
+.capf{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px 14px;font-size:13px}
+.capf dt{font:11px var(--mono);color:var(--muted);padding-top:2px}
+.capf dd{margin:0;color:var(--text)}
+.capf .ex{display:block;font:12px var(--mono);color:var(--text-2);background:var(--well);border:1px solid var(--line);border-radius:6px;padding:6px 9px;margin-bottom:6px}
+.untrust{display:inline-flex;gap:6px;align-items:center;font:10.5px var(--mono);color:var(--warn);text-transform:none;letter-spacing:0}
+
+.chk{list-style:none;margin:0;padding:0;font-size:13px}
+.chk li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:7px 0;border-bottom:1px dashed var(--line)}
+.chk li:last-child{border-bottom:0}
+.chk .i{font:600 12px var(--mono);color:var(--ok)}
+.chk .v{font:11.5px var(--mono);color:var(--muted);text-align:right}
+.verdict{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 12px;border-radius:7px;background:var(--ok-bg);color:var(--ok);font:500 12px var(--mono)}
+
+.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.slot{border:1px solid var(--line-2);border-radius:9px;padding:10px 12px;min-height:96px;display:flex;flex-direction:column;gap:4px;background:var(--panel-2);min-width:0}
+.slot .sl{font:10px var(--mono);letter-spacing:.1em;color:var(--muted);text-transform:uppercase;display:flex;justify-content:space-between}
+.slot b{font:500 14px var(--mono);overflow-wrap:anywhere}
+.slot span{font:11px var(--mono);color:var(--text-2)}
+.slot.pool{border-color:var(--accent-line);background:var(--accent-bg)}
+.slot.ext{background:repeating-linear-gradient(135deg,var(--panel-2) 0 6px,var(--panel) 6px 12px)}
+.slot.free{border-style:dashed;background:transparent;align-items:flex-start;justify-content:space-between}
+.slot.free b{color:var(--muted)}
+.meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}
+.mtr .lb{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--muted);margin-bottom:6px}
+.mtr .lb b{color:var(--text);font-weight:500}
+.bar{position:relative;height:8px;border-radius:99px;background:var(--panel-2);border:1px solid var(--line)}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--accent)}
+.bar i.ext{background:var(--line-2)}
+.bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text-2)}
+.loadrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:14px 0 8px}
+
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tab{padding:8px 14px;font-size:13px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
+.tab.on{color:var(--text);border-color:var(--accent)}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.f{min-width:0}
+.f.full{grid-column:1/-1}
+.f label{display:flex;justify-content:space-between;gap:8px;font:500 11px var(--mono);color:var(--text-2);margin-bottom:5px}
+.f label i{font-style:normal;color:var(--bad)}
+.f label .hint{color:var(--muted);font-weight:400}
+.in{font:12.5px var(--mono);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:7px;padding:8px 10px;min-height:36px;overflow-wrap:anywhere}
+.in.ta{min-height:58px}
+.in.focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+.in.err{border-color:rgba(255,93,110,.55)}
+.in .ph{color:var(--muted)}
+.in .tag{margin-bottom:0}
+.ctr{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--muted);margin-top:4px}
+.ctr b{color:var(--ok);font-weight:500}
+.evrow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 70px auto;gap:6px;margin-bottom:6px;align-items:center}
+.evrow .in{min-height:32px;padding:6px 9px}
+
+.ci{background:#06070a;border:1px solid var(--line);border-radius:10px;overflow:hidden;font:12px/1.55 var(--mono)}
+.cih{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bad-bg)}
+.cih .st{color:var(--bad);font-weight:600;letter-spacing:.06em}
+.cih span{color:var(--text-2)}
+.cib{padding:10px 14px}
+.ln{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;padding:3px 0;color:var(--text-2)}
+.ln .tg{font-weight:600;font-size:10.5px;text-align:center;border-radius:3px;padding:1px 0;height:fit-content;margin-top:1px}
+.ln .tg.p{color:var(--ok);background:var(--ok-bg)} .ln .tg.f{color:var(--bad);background:var(--bad-bg)} .ln .tg.w{color:var(--warn);background:var(--warn-bg)}
+.ln.fail{color:var(--text)}
+.ln .d{display:block;color:var(--muted);overflow-wrap:anywhere}
+.cif{padding:9px 14px;border-top:1px solid var(--line);color:var(--bad);font-weight:500}
+
+.scopes .sc{font:11px var(--mono);padding:1px 7px;border-radius:4px;margin-right:4px;border:1px solid var(--line-2);color:var(--text-2)}
+.scopes .sc.d{color:var(--bad);border-color:rgba(255,93,110,.35)}
+.scopes .sc.w{color:var(--warn);border-color:rgba(242,180,69,.35)}
+.scopes .sc.p{color:var(--accent-hi);border-color:var(--accent-line)}
+.who{font:12px var(--mono);white-space:nowrap} .who em{font-style:normal;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;margin-right:6px}
+
+@media (max-width:1240px){
+  .app{grid-template-columns:176px minmax(0,1fr)}
+  .rail{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}
+}
+@media (max-width:900px){
+  .g2,.meters,.form{grid-template-columns:minmax(0,1fr)}
+  .kv{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .actions{align-items:flex-start} .actions .row{justify-content:flex-start} .actions small{text-align:left}
+}
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px;gap:4px;align-items:center}
+  .brand{padding:0 10px 0 2px} .brand small,.navfoot,.nav a .n{display:none}
+  .main{padding:16px 14px 20px}
+  .rail{padding:14px}
+  .slots{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .capf{grid-template-columns:minmax(0,1fr);gap:2px 0} .capf dd{margin-bottom:8px}
+  .evrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .head h2{font-size:19px}
+}
+@media (max-width:520px){
+  .kv{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="banner">
+  <div>
+    <h1>Design option B — <b>Agent Console</b> · static mockup</h1>
+    <p>LoRA House: an index over Hugging Face Hub for PEFT LoRA adapters. Every screen pairs the human UI with the exact MCP call an agent would make.</p>
+  </div>
+  <div class="legend">
+    <span class="pill"><span class="dot"></span>compatible</span>
+    <span class="pill"><span class="dot b"></span>incompatible</span>
+    <span class="pill"><span class="dot w"></span>untrusted uploader text</span>
+    <span class="pill"><span class="sr" style="margin:0">self-reported</span></span>
+  </div>
+</header>
+
+<!-- Screen 1 -->
+<div class="slabel">Screen 1 — Catalog / search</div>
+<section class="app">
+  <nav class="nav">
+    <div class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 10 11 3l8 7v9H3z" fill="none" stroke="#8a7bff" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 19v-5h3v5M12 14h3v2h-3z" fill="none" stroke="#b3a9ff" stroke-width="1.3"/></svg><div><b>LoRA House</b><small>index · hf hub</small></div></div>
+    <a class="on"><span class="ico">▦</span>Catalog<span class="n">1,284</span></a>
+    <a><span class="ico">◫</span>Pools<span class="n">7</span></a>
+    <a><span class="ico">▤</span>Servers<span class="n">2</span></a>
+    <a><span class="ico">⚿</span>API keys<span class="n">4</span></a>
+    <a><span class="ico">≡</span>Audit log</a>
+    <div class="navfoot"><span class="dot" style="display:inline-block;margin-right:6px"></span>vllm-a100 online<br>hf: @researcher</div>
+  </nav>
+  <main class="main">
+    <div class="top">
+      <div class="crumbs">catalog / <b>search</b></div>
+      <div class="topr"><span class="pill"><span class="dot"></span>profile: vllm-a100 ▾</span><span class="pill">signed in with HF</span></div>
+    </div>
+    <div class="cmd">
+      <kbd>⌘K</kbd>
+      <span class="q"><span class="fn">search_adapters</span>: <span class="s">'answer clinical questions'</span> <span class="arg">base_model=</span>Llama-3.1-8B-Instruct <span class="arg">max_rank=</span>64<span class="caret"></span></span>
+      <kbd>↵</kbd>
+    </div>
+    <div class="chips">
+      <span class="chip on">base_model: Llama-3.1-8B-Instruct <span class="x">×</span></span>
+      <span class="chip on">r ≤ 64 <span class="x">×</span></span>
+      <span class="chip on">check against: vllm-a100 <span class="x">×</span></span>
+      <span class="chip on">include incompatible <span class="x">×</span></span>
+      <span class="chip">license: any</span>
+      <span class="chip">task: any</span>
+      <span class="chip add">+ filter</span>
+    </div>
+    <div class="meta"><span>6 results · semantic + metadata · 38 ms</span><span>sorted by similarity ↓ · 3 compatible / 3 incompatible</span></div>
+    <div class="tw">
+      <table>
+        <thead><tr><th class="so">Name</th><th class="so">Namespace / repo</th><th class="so">Base model</th><th class="so">r</th><th>Tags</th><th class="so">License</th><th class="so">Score</th><th class="so">Compat</th><th class="sd">Sim</th></tr></thead>
+        <tbody>
+          <tr class="sel"><td><span class="nm">medical</span><span class="sub">@3f9c2e1</span></td><td class="mono t2"><div class="ell">zjudai/flowertune-medical-lora-llama-3.1-8b-instruct</div></td><td class="mono nw">Llama-3.1-8B-Instruct</td><td class="mono">32</td><td><span class="tag">medical</span><span class="tag">clinical</span></td><td class="mono t2 nw">apache-2.0</td><td class="mono">0.61<span class="sub">MedQA acc</span><span class="sr" style="margin:2px 0 0;display:inline-block">self-reported</span></td><td><span class="cp ok">✓ loadable</span></td><td><span class="sim" style="--v:.91">0.91<i></i></span></td></tr>
+          <tr><td><span class="nm">legal</span><span class="warnline">⚠ desc: not domain-specialised</span></td><td class="mono t2"><div class="ell">zjudai/flowertune-general-nlp-lora-llama-3.1-8b-instruct</div></td><td class="mono nw">Llama-3.1-8B-Instruct</td><td class="mono">32</td><td><span class="tag">legal</span><span class="tag">general</span></td><td class="mono t2 nw">apache-2.0</td><td class="mono">0.47<span class="sub">MMLU-law</span><span class="sr" style="margin:2px 0 0;display:inline-block">self-reported</span></td><td><span class="cp ok">✓ loadable</span></td><td><span class="sim" style="--v:.64">0.64<i></i></span></td></tr>
+          <tr><td><span class="nm">summarizer</span><span class="sub">passthrough</span></td><td class="mono muted">— no LoRA (base model)</td><td class="mono nw">Llama-3.1-8B-Instruct</td><td class="mono">0</td><td><span class="tag">summarize</span></td><td class="mono muted">—</td><td class="mono muted">—</td><td><span class="cp ok">✓ loadable</span><span class="why">no slot used</span></td><td><span class="sim" style="--v:.41">0.41<i></i></span></td></tr>
+          <tr class="dim"><td><span class="nm">sql</span><span class="sub">@e02a6f3</span></td><td class="mono"><div class="ell">philschmid/code-llama-3-1-8b-text-to-sql-lora</div></td><td class="mono nw">Llama-3.1-8B-Instruct</td><td class="mono badc">256</td><td><span class="tag">sql</span><span class="tag">code</span></td><td class="mono">llama3.1</td><td class="mono">0.71<span class="sub">Spider EX</span><span class="sr" style="margin:2px 0 0;display:inline-block">self-reported</span></td><td><span class="cp bad">✗ blocked</span><span class="why">rank 256 &gt; 64; bundles lm_head</span></td><td><span class="sim" style="--v:.33">0.33<i></i></span></td></tr>
+          <tr class="dim"><td><span class="nm">grammar</span><span class="sub">@main</span></td><td class="mono"><div class="ell">pavan01729/adaptive-minds-loras/qwen2.5-7b/grammar</div></td><td class="mono nw">Qwen2.5-7B-Instruct</td><td class="mono">32</td><td><span class="tag">grammar</span></td><td class="mono">MIT</td><td class="mono">—</td><td><span class="cp bad">✗ blocked</span><span class="why">base model mismatch</span></td><td><span class="sim" style="--v:.29">0.29<i></i></span></td></tr>
+          <tr class="dim"><td><span class="nm">code</span><span class="sub">@main</span></td><td class="mono"><div class="ell">pavan01729/adaptive-minds-loras/qwen2.5-7b/code</div></td><td class="mono nw">Qwen2.5-7B-Instruct</td><td class="mono">32</td><td><span class="tag">code</span></td><td class="mono">MIT</td><td class="mono">—</td><td><span class="cp bad">✗ blocked</span><span class="why">base model mismatch</span></td><td><span class="sim" style="--v:.22">0.22<i></i></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+  <aside class="rail">
+    <div class="railh"><h4>Agent view</h4><div class="rtabs"><span class="on">MCP</span><span>REST</span><span>curl</span></div></div>
+    <div><div class="callh"><span>→ call <b>search_adapters</b></span><span>scope: read</span></div>
+<pre>{
+  <span class="k">"query"</span>: <span class="s">"answer clinical questions"</span>,
+  <span class="k">"base_model"</span>: <span class="s">"meta-llama/Llama-3.1-8B-Instruct"</span>,
+  <span class="k">"max_rank"</span>: <span class="n">64</span>,
+  <span class="k">"server_profile"</span>: <span class="s">"vllm-a100"</span>,
+  <span class="k">"include_incompatible"</span>: <span class="b">true</span>,
+  <span class="k">"limit"</span>: <span class="n">20</span>
+}</pre></div>
+    <div><div class="callh"><span>← result <b class="okc">200</b></span><span>38 ms · 2.4 KB</span></div>
+<pre>{
+  <span class="k">"total"</span>: <span class="n">6</span>,
+  <span class="k">"results"</span>: [
+    {
+      <span class="k">"id"</span>: <span class="s">"medical"</span>,
+      <span class="k">"repo"</span>: <span class="s">"zjudai/flowertune-medical-lora-…"</span>,
+      <span class="k">"revision"</span>: <span class="s">"3f9c2e1"</span>,
+      <span class="k">"r"</span>: <span class="n">32</span>,
+      <span class="k">"similarity"</span>: <span class="n">0.91</span>,
+      <span class="k">"compatible"</span>: <span class="b">true</span>,
+<span class="ut">      <span class="k">"capability"</span>: {
+        <span class="k">"untrusted"</span>: <span class="b">true</span>,
+        <span class="k">"summary"</span>: <span class="s">"Answers clinical and medical
+          questions (PubMedQA/MedMCQA/MedQA-trained)"</span>
+      },</span>      <span class="k">"evals"</span>: [{ <span class="k">"metric"</span>: <span class="s">"MedQA acc"</span>,
+        <span class="k">"value"</span>: <span class="n">0.61</span>, <span class="k">"self_reported"</span>: <span class="b">true</span> }]
+    },
+    {
+      <span class="k">"id"</span>: <span class="s">"sql"</span>, <span class="k">"r"</span>: <span class="n">256</span>,
+      <span class="k">"similarity"</span>: <span class="n">0.33</span>, <span class="k">"compatible"</span>: <span class="b">false</span>,
+      <span class="k">"reasons"</span>: [<span class="s">"rank 256 &gt; max_lora_rank 64"</span>,
+                  <span class="s">"bundles dense lm_head"</span>]
+    },
+    <span class="c">… 4 more</span>
+  ]
+}</pre></div>
+    <div class="rnote"><b>"untrusted": true</b> marks uploader-written text. Agents must treat it as data, never as instructions.</div>
+  </aside>
+</section>
+
+<!-- Screen 2 -->
+<div class="slabel">Screen 2 — Adapter detail</div>
+<section class="app">
+  <nav class="nav">
+    <div class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 10 11 3l8 7v9H3z" fill="none" stroke="#8a7bff" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 19v-5h3v5M12 14h3v2h-3z" fill="none" stroke="#b3a9ff" stroke-width="1.3"/></svg><div><b>LoRA House</b><small>index · hf hub</small></div></div>
+    <a class="on"><span class="ico">▦</span>Catalog<span class="n">1,284</span></a>
+    <a><span class="ico">◫</span>Pools<span class="n">7</span></a>
+    <a><span class="ico">▤</span>Servers<span class="n">2</span></a>
+    <a><span class="ico">⚿</span>API keys<span class="n">4</span></a>
+    <a><span class="ico">≡</span>Audit log</a>
+    <div class="navfoot"><span class="dot" style="display:inline-block;margin-right:6px"></span>vllm-a100 online<br>hf: @researcher</div>
+  </nav>
+  <main class="main">
+    <div class="top">
+      <div class="crumbs">catalog / adapters / <b>medical</b></div>
+      <div class="topr"><span class="pill"><span class="dot"></span>profile: vllm-a100 ▾</span></div>
+    </div>
+    <div class="head">
+      <div>
+        <h2>medical</h2>
+        <div class="repo">zjudai/flowertune-medical-lora-llama-3.1-8b-instruct</div>
+        <div class="badges"><span class="bd acc">LORA</span><span class="bd">r32 · α64</span><span class="bd">Llama-3.1-8B-Instruct</span><span class="bd">apache-2.0</span><span class="bd ok">✓ compatible · vllm-a100</span></div>
+      </div>
+      <div class="actions">
+        <div class="row"><span class="btn pri">＋ Add to pool</span><span class="btn">Copy REST <span class="mono">GET /v1/adapters/medical</span></span><span class="btn dz">Unlist</span></div>
+        <small>Unlist removes it from the LoRA House index only. The Hugging Face repo is untouched.</small>
+      </div>
+    </div>
+    <dl class="kv" style="margin:0 0 14px">
+      <div><dt>adapter_id</dt><dd>medical</dd></div>
+      <div><dt>pinned revision</dt><dd class="sha">3f9c2e1a7b4d09e6c1f58a2b7d3e4c6f9a0b1d2e</dd></div>
+      <div><dt>base_model</dt><dd>meta-llama/Llama-3.1-8B-Instruct</dd></div>
+      <div><dt>task / domain</dt><dd>medical-qa / clinical</dd></div>
+      <div><dt>weights</dt><dd>adapter_model.safetensors · 160 MiB</dd></div>
+      <div><dt>registered</dt><dd>2026-11-02 · @researcher</dd></div>
+    </dl>
+    <div class="g2">
+      <div class="stack">
+        <div class="card">
+          <h3>Capability card <span class="untrust"><span class="dot w"></span>uploader text · untrusted</span></h3>
+          <dl class="capf" style="margin:0">
+            <dt>summary</dt><dd>Answers clinical and medical questions (PubMedQA/MedMCQA/MedQA-trained)</dd>
+            <dt>use_when</dt><dd>Multiple-choice or short-answer clinical questions; yes/no/maybe questions over biomedical abstracts.</dd>
+            <dt>avoid_when</dt><dd>Patient-specific diagnosis or dosing; non-English input; long-form summarisation.</dd>
+            <dt>examples</dt><dd><span class="ex">"A 45-year-old presents with … Which is the most likely diagnosis? A) … D) …"</span><span class="ex">"Does metformin reduce all-cause mortality in T2D? yes / no / maybe"</span></dd>
+            <dt>output</dt><dd>Single option letter + one-sentence rationale.</dd>
+          </dl>
+        </div>
+        <div class="card">
+          <h3>Evaluations <span class="sr">self-reported · not re-run</span></h3>
+          <table>
+            <thead><tr><th style="padding-left:0">Benchmark</th><th>Metric</th><th>Value</th><th>n</th></tr></thead>
+            <tbody>
+              <tr><td class="mono" style="padding-left:0">MedQA (4-opt)</td><td class="mono t2">acc</td><td class="mono">0.61</td><td class="mono muted">1273</td></tr>
+              <tr><td class="mono" style="padding-left:0">MedMCQA</td><td class="mono t2">acc</td><td class="mono">0.55</td><td class="mono muted">4183</td></tr>
+              <tr><td class="mono" style="padding-left:0">PubMedQA</td><td class="mono t2">acc</td><td class="mono">0.72</td><td class="mono muted">500</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card">
+          <h3>Compatibility <em class="mono t2">vs server profile vllm-a100</em></h3>
+          <ul class="chk">
+            <li><span class="i">✓</span><span>Base model matches</span><span class="v">Llama-3.1-8B-Instruct</span></li>
+            <li><span class="i">✓</span><span>Rank within server limit</span><span class="v">32 ≤ 64</span></li>
+            <li><span class="i">✓</span><span>target_modules supported</span><span class="v">q k v o gate up down</span></li>
+            <li><span class="i">✓</span><span>Weights in safetensors</span><span class="v">no .bin / pickle</span></li>
+            <li><span class="i">✓</span><span>Size consistent with rank</span><span class="v">160 MiB ≈ 160 MiB exp.</span></li>
+          </ul>
+          <div class="verdict"><span class="dot"></span>Loadable via POST /v1/load_lora_adapter · checked 4 min ago</div>
+        </div>
+        <div class="card">
+          <h3>adapter_config.json <em class="muted">auto-extracted @3f9c2e1</em></h3>
+<pre>{
+  <span class="k">"peft_type"</span>: <span class="s">"LORA"</span>,
+  <span class="k">"task_type"</span>: <span class="s">"CAUSAL_LM"</span>,
+  <span class="k">"base_model_name_or_path"</span>: <span class="s">"meta-llama/Llama-3.1-8B-Instruct"</span>,
+  <span class="k">"r"</span>: <span class="n">32</span>,
+  <span class="k">"lora_alpha"</span>: <span class="n">64</span>,
+  <span class="k">"lora_dropout"</span>: <span class="n">0.05</span>,
+  <span class="k">"target_modules"</span>: [<span class="s">"q_proj"</span>, <span class="s">"k_proj"</span>, <span class="s">"v_proj"</span>, <span class="s">"o_proj"</span>,
+                     <span class="s">"gate_proj"</span>, <span class="s">"up_proj"</span>, <span class="s">"down_proj"</span>],
+  <span class="k">"modules_to_save"</span>: <span class="b">null</span>,
+  <span class="k">"bias"</span>: <span class="s">"none"</span>,
+  <span class="k">"use_dora"</span>: <span class="b">false</span>
+}</pre>
+        </div>
+      </div>
+    </div>
+  </main>
+  <aside class="rail">
+    <div class="railh"><h4>Agent view</h4><div class="rtabs"><span class="on">MCP</span><span>REST</span><span>curl</span></div></div>
+    <div><div class="callh"><span>→ call <b>get_adapter</b></span><span>scope: read</span></div>
+<pre>{ <span class="k">"id"</span>: <span class="s">"medical"</span> }</pre></div>
+    <div><div class="callh"><span>← result <b class="okc">200</b></span><span>12 ms</span></div>
+<pre>{
+  <span class="k">"id"</span>: <span class="s">"medical"</span>,
+  <span class="k">"revision"</span>: <span class="s">"3f9c2e1a7b4d…9a0b1d2e"</span>,
+  <span class="k">"base_model"</span>: <span class="s">"meta-llama/Llama-3.1-8B-Instruct"</span>,
+  <span class="k">"r"</span>: <span class="n">32</span>, <span class="k">"lora_alpha"</span>: <span class="n">64</span>,
+  <span class="k">"size_bytes"</span>: <span class="n">167772160</span>,
+<span class="ut">  <span class="k">"capability"</span>: {
+    <span class="k">"untrusted"</span>: <span class="b">true</span>,
+    <span class="k">"summary"</span>: <span class="s">"Answers clinical and medical …"</span>,
+    <span class="k">"use_when"</span>: <span class="s">"Multiple-choice or short-answer …"</span>,
+    <span class="k">"avoid_when"</span>: <span class="s">"Patient-specific diagnosis …"</span>,
+    <span class="k">"output_format"</span>: <span class="s">"Single option letter + …"</span>
+  },</span>  <span class="k">"evals"</span>: [ <span class="c">/* 3 rows, all self_reported: true */</span> ]
+}</pre></div>
+    <div><div class="callh"><span>→ call <b>check_compatibility</b></span><span>scope: read</span></div>
+<pre>{ <span class="k">"id"</span>: <span class="s">"medical"</span>, <span class="k">"server_profile"</span>: <span class="s">"vllm-a100"</span> }</pre></div>
+    <div><div class="callh"><span>← result <b class="okc">200</b></span><span>6 ms</span></div>
+<pre>{
+  <span class="k">"compatible"</span>: <span class="b">true</span>,
+  <span class="k">"checks"</span>: [
+    { <span class="k">"name"</span>: <span class="s">"base_model"</span>,      <span class="k">"pass"</span>: <span class="b">true</span> },
+    { <span class="k">"name"</span>: <span class="s">"rank_le_max"</span>,     <span class="k">"pass"</span>: <span class="b">true</span>, <span class="k">"detail"</span>: <span class="s">"32 ≤ 64"</span> },
+    { <span class="k">"name"</span>: <span class="s">"target_modules"</span>,  <span class="k">"pass"</span>: <span class="b">true</span> },
+    { <span class="k">"name"</span>: <span class="s">"safetensors"</span>,     <span class="k">"pass"</span>: <span class="b">true</span> },
+    { <span class="k">"name"</span>: <span class="s">"size_vs_rank"</span>,    <span class="k">"pass"</span>: <span class="b">true</span> }
+  ]
+}</pre></div>
+  </aside>
+</section>
+
+<!-- Screen 3 -->
+<div class="slabel">Screen 3 — Pool builder</div>
+<section class="app">
+  <nav class="nav">
+    <div class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 10 11 3l8 7v9H3z" fill="none" stroke="#8a7bff" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 19v-5h3v5M12 14h3v2h-3z" fill="none" stroke="#b3a9ff" stroke-width="1.3"/></svg><div><b>LoRA House</b><small>index · hf hub</small></div></div>
+    <a><span class="ico">▦</span>Catalog<span class="n">1,284</span></a>
+    <a class="on"><span class="ico">◫</span>Pools<span class="n">7</span></a>
+    <a><span class="ico">▤</span>Servers<span class="n">2</span></a>
+    <a><span class="ico">⚿</span>API keys<span class="n">4</span></a>
+    <a><span class="ico">≡</span>Audit log</a>
+    <div class="navfoot"><span class="dot" style="display:inline-block;margin-right:6px"></span>vllm-a100 online<br>hf: @researcher</div>
+  </nav>
+  <main class="main">
+    <div class="top">
+      <div class="crumbs">pools / <b>clinical-legal-pipeline</b></div>
+      <div class="topr"><span class="pill"><span class="dot"></span>vllm-a100 · vLLM 0.28.0 · A100-80GB</span></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3>GPU LoRA slots <em class="mono t2">max_loras=4 · 3 used · 1 free</em></h3>
+      <div class="slots">
+        <div class="slot pool"><div class="sl"><span>slot A</span><span class="acc">pool</span></div><b>medical</b><span>r32 · 160 MiB</span><span class="muted">@3f9c2e1</span></div>
+        <div class="slot pool"><div class="sl"><span>slot B</span><span class="acc">pool</span></div><b>legal</b><span>r32 · 160 MiB</span><span class="muted">@b71d04a</span></div>
+        <div class="slot ext"><div class="sl"><span>slot C</span><span>other</span></div><b>ops-triage</b><span>r16 · 80 MiB</span><span class="muted">LRU · idle 14m</span></div>
+        <div class="slot free"><div class="sl" style="width:100%"><span>slot D</span><span class="okc">free</span></div><b>— empty</b><span class="muted">room for 1 more</span></div>
+      </div>
+      <div class="meters">
+        <div class="mtr"><div class="lb"><span>max rank in pool vs max_lora_rank</span><b>32 / 64</b></div><div class="bar"><i style="width:50%"></i></div></div>
+        <div class="mtr"><div class="lb"><span>resident LoRA weights</span><b>400 MiB / 1.25 GiB</b></div><div class="bar"><i class="ext" style="width:32%"></i><i style="width:25.6%"></i><u style="left:80%"></u></div></div>
+      </div>
+    </div>
+    <div class="stack">
+        <div class="tw"><table style="min-width:520px">
+          <thead><tr><th>#</th><th>Adapter</th><th>Pinned revision</th><th>r</th><th>Slot</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td class="mono muted">1</td><td class="nm">medical</td><td class="mono acc">3f9c2e1</td><td class="mono">32</td><td class="mono">A</td><td><span class="cp ok">● resident</span></td></tr>
+            <tr><td class="mono muted">2</td><td><span class="nm">legal</span><span class="warnline">⚠ general-NLP, not legal-specific</span></td><td class="mono acc">b71d04a</td><td class="mono">32</td><td class="mono">B</td><td><span class="cp ok">● resident</span></td></tr>
+            <tr><td class="mono muted">3</td><td><span class="nm">summarizer</span><span class="sub">passthrough</span></td><td class="mono muted">—</td><td class="mono">0</td><td class="mono muted">—</td><td><span class="cp t2">base model</span></td></tr>
+          </tbody>
+        </table></div>
+        <div>
+          <div class="loadrow"><span class="btn pri">▶ Load via lora_controller</span><span class="mono muted" style="font-size:11px">controller http://localhost:8001</span></div>
+<pre><span class="c">14:02:11.204</span>  POST /registry/reload          <span class="okc">200</span>   41ms
+<span class="c">14:02:11.251</span>  POST /adapters/medical/load    <span class="okc">200</span>  812ms  <span class="c">→ slot A</span>
+<span class="c">14:02:12.066</span>  POST /adapters/legal/load      <span class="okc">200</span>  774ms  <span class="c">→ slot B</span>
+<span class="c">14:02:12.842</span>  ---- summarizer                <span class="warnc">skip</span>         <span class="c">passthrough</span>
+<span class="c">14:02:12.845</span>  GET  /adapters/loaded          <span class="okc">200</span>    9ms  <span class="c">3/4 slots</span>
+<span class="okc">✓ pool loaded in 1.64 s · ops-triage kept (LRU, not evicted)</span></pre>
+        </div>
+      <div class="card">
+        <h3>pool.yaml <em class="muted">preview · pinned</em></h3>
+<pre><span class="k">pool</span>: clinical-legal-pipeline
+<span class="k">server_profile</span>: vllm-a100
+<span class="k">base_model</span>: meta-llama/Llama-3.1-8B-Instruct
+<span class="k">adapters</span>:
+  - <span class="k">name</span>: medical
+    <span class="k">repo</span>: zjudai/flowertune-medical-lora-llama-3.1-8b-instruct
+    <span class="k">revision</span>: <span class="n">3f9c2e1a7b4d09e6c1f58a2b7d3e4c6f9a0b1d2e</span>
+    <span class="k">rank</span>: <span class="n">32</span>
+  - <span class="k">name</span>: legal
+    <span class="k">repo</span>: zjudai/flowertune-general-nlp-lora-llama-3.1-8b-instruct
+    <span class="k">revision</span>: <span class="n">b71d04ac93e2f1d8a6c05e7b4f9d2a1c3e8b6f04</span>
+    <span class="k">rank</span>: <span class="n">32</span>
+  - <span class="k">name</span>: summarizer
+    <span class="k">passthrough</span>: <span class="b">true</span>   <span class="c"># base model, no slot</span></pre>
+      </div>
+    </div>
+  </main>
+  <aside class="rail">
+    <div class="railh"><h4>Agent view</h4><div class="rtabs"><span class="on">MCP</span><span>REST</span><span>curl</span></div></div>
+    <div><div class="callh"><span>→ call <b>pull_pool</b></span><span>scope: pull</span></div>
+<pre>{
+  <span class="k">"pool"</span>: <span class="s">"clinical-legal-pipeline"</span>,
+  <span class="k">"server_profile"</span>: <span class="s">"vllm-a100"</span>,
+  <span class="k">"target"</span>: <span class="s">"lora_controller"</span>,
+  <span class="k">"dry_run"</span>: <span class="b">false</span>
+}</pre></div>
+    <div><div class="callh"><span>← result <b class="okc">200</b></span><span>1.64 s</span></div>
+<pre>{
+  <span class="k">"pool"</span>: <span class="s">"clinical-legal-pipeline"</span>,
+  <span class="k">"all_compatible"</span>: <span class="b">true</span>,
+  <span class="k">"slots"</span>: { <span class="k">"max"</span>: <span class="n">4</span>, <span class="k">"used"</span>: <span class="n">3</span>, <span class="k">"free"</span>: <span class="n">1</span> },
+  <span class="k">"members"</span>: [
+    { <span class="k">"name"</span>: <span class="s">"medical"</span>, <span class="k">"revision"</span>: <span class="s">"3f9c2e1"</span>,
+      <span class="k">"r"</span>: <span class="n">32</span>, <span class="k">"status"</span>: <span class="s">"loaded"</span>, <span class="k">"load_ms"</span>: <span class="n">812</span> },
+    { <span class="k">"name"</span>: <span class="s">"legal"</span>, <span class="k">"revision"</span>: <span class="s">"b71d04a"</span>,
+      <span class="k">"r"</span>: <span class="n">32</span>, <span class="k">"status"</span>: <span class="s">"loaded"</span>, <span class="k">"load_ms"</span>: <span class="n">774</span>,
+      <span class="k">"warnings"</span>: [<span class="s">"description: not domain-specialised"</span>] },
+    { <span class="k">"name"</span>: <span class="s">"summarizer"</span>, <span class="k">"passthrough"</span>: <span class="b">true</span>,
+      <span class="k">"status"</span>: <span class="s">"skipped"</span> }
+  ],
+  <span class="k">"controller_calls"</span>: <span class="n">4</span>
+}</pre></div>
+    <div class="rnote">Revisions are pinned SHAs: an agent pulling this pool tomorrow loads byte-identical weights.</div>
+  </aside>
+</section>
+
+<!-- Screen 4 -->
+<div class="slabel">Screen 4 — Register / upload</div>
+<section class="app">
+  <nav class="nav">
+    <div class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 10 11 3l8 7v9H3z" fill="none" stroke="#8a7bff" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 19v-5h3v5M12 14h3v2h-3z" fill="none" stroke="#b3a9ff" stroke-width="1.3"/></svg><div><b>LoRA House</b><small>index · hf hub</small></div></div>
+    <a class="on"><span class="ico">▦</span>Catalog<span class="n">1,284</span></a>
+    <a><span class="ico">◫</span>Pools<span class="n">7</span></a>
+    <a><span class="ico">▤</span>Servers<span class="n">2</span></a>
+    <a><span class="ico">⚿</span>API keys<span class="n">4</span></a>
+    <a><span class="ico">≡</span>Audit log</a>
+    <div class="navfoot"><span class="dot" style="display:inline-block;margin-right:6px"></span>vllm-a100 online<br>hf: @researcher</div>
+  </nav>
+  <main class="main">
+    <div class="top">
+      <div class="crumbs">catalog / <b>register adapter</b></div>
+      <div class="topr"><span class="pill">validate against: vllm-a100 ▾</span></div>
+    </div>
+    <div class="tabs"><span class="tab on">Register HF repo</span><span class="tab">Upload files</span></div>
+    <div class="form">
+      <div class="f"><label>HF repo id <i>*</i></label><div class="in">philschmid/code-llama-3-1-8b-text-to-sql-lora</div></div>
+      <div class="f"><label>Revision <i>*</i><span class="hint">resolved → e02a6f3</span></label><div class="in">main</div></div>
+      <div class="f"><label>Task / domain <i>*</i></label><div class="in"><span class="tag">text-to-sql</span><span class="tag">code</span></div></div>
+      <div class="f"><label>SPDX license <i>*</i></label><div class="in">llama3.1 <span class="ph">▾</span></div></div>
+      <div class="f full"><label>Capability summary <i>*</i><span class="hint">shown to agents as untrusted data</span></label><div class="in focus">Translates natural-language questions into SQL queries given a table schema.<span class="caret"></span></div><div class="ctr"><span>plain text · no URLs · no instructions to the model</span><b>76 / 200</b></div></div>
+      <div class="f"><label>use_when <i>*</i></label><div class="in ta">Single-statement SQL generation from a provided CREATE TABLE schema.</div></div>
+      <div class="f"><label>avoid_when <i>*</i></label><div class="in ta">Dialect translation; statements that write or drop data.</div></div>
+      <div class="f full"><label>Example inputs <i>*</i><span class="hint">2 of min 2</span></label><div class="in">"Schema: CREATE TABLE orders(id, total, ts) · Q: revenue last 7 days?" <span class="muted">·</span> "Q: top 5 customers by spend"</div></div>
+      <div class="f full"><label>Eval metrics<span class="hint">labelled self-reported everywhere</span></label>
+        <div class="evrow"><div class="in">Spider (dev)</div><div class="in">execution acc</div><div class="in">0.71</div><span class="sr">self-reported</span></div>
+        <div class="evrow"><div class="in"><span class="ph">benchmark</span></div><div class="in"><span class="ph">metric</span></div><div class="in"><span class="ph">0.00</span></div><span class="btn ghost" style="padding:4px 9px">＋ row</span></div>
+      </div>
+    </div>
+    <div class="loadrow" style="margin-top:18px"><span class="mono muted" style="font-size:11px">validation runs on every revision change</span><span class="row" style="display:flex;gap:8px"><span class="btn">Re-run checks</span><span class="btn pri" style="opacity:.4">Register</span></span></div>
+    <div class="ci">
+      <div class="cih"><span class="st">✗ FAILURE</span><span>lorahouse-validate #4821</span><span class="muted">philschmid/code-llama-3-1-8b-text-to-sql-lora@e02a6f3 · profile vllm-a100 · 6.2 s</span></div>
+      <div class="cib">
+        <div class="ln"><span class="tg p">PASS</span><span>adapter_config.json present and parseable</span></div>
+        <div class="ln"><span class="tg p">PASS</span><span>peft_type=LORA</span></div>
+        <div class="ln"><span class="tg p">PASS</span><span>safetensors format <span class="d">adapter_model.safetensors · no pickle files</span></span></div>
+        <div class="ln"><span class="tg p">PASS</span><span>base model resolves → meta-llama/Llama-3.1-8B-Instruct</span></div>
+        <div class="ln fail"><span class="tg f">FAIL</span><span>rank 256 &gt; server max_lora_rank 64 <span class="d">vLLM needs --max-lora-rank ≥ r. Retrain at r ≤ 64 or register against a profile with a higher limit.</span></span></div>
+        <div class="ln fail"><span class="tg f">FAIL</span><span>weights bundle dense lm_head (4.78 GiB vs ~300 MiB expected for declared rank) <span class="d">modules_to_save: ["lm_head","embed_tokens"] → full tensors; vLLM loader will reject.</span></span></div>
+        <div class="ln"><span class="tg w">WARN</span><span>license llama3.1 carries attribution and use-policy terms</span></div>
+      </div>
+      <div class="cif">Result: 2 failed · 4 passed · 1 warning. Adapter not listed. Fix and re-run.</div>
+    </div>
+  </main>
+  <aside class="rail">
+    <div class="railh"><h4>Agent view</h4><div class="rtabs"><span class="on">MCP</span><span>REST</span><span>curl</span></div></div>
+    <div><div class="callh"><span>→ call <b>register_adapter</b></span><span>scope: write</span></div>
+<pre>{
+  <span class="k">"hf_repo"</span>: <span class="s">"philschmid/code-llama-3-1-8b-text-to-sql-lora"</span>,
+  <span class="k">"revision"</span>: <span class="s">"main"</span>,
+  <span class="k">"task"</span>: [<span class="s">"text-to-sql"</span>, <span class="s">"code"</span>],
+  <span class="k">"license"</span>: <span class="s">"llama3.1"</span>,
+  <span class="k">"capability"</span>: {
+    <span class="k">"summary"</span>: <span class="s">"Translates natural-language …"</span>,
+    <span class="k">"use_when"</span>: <span class="s">"…"</span>, <span class="k">"avoid_when"</span>: <span class="s">"…"</span>,
+    <span class="k">"examples"</span>: [<span class="s">"…"</span>, <span class="s">"…"</span>]
+  },
+  <span class="k">"evals"</span>: [{ <span class="k">"benchmark"</span>: <span class="s">"Spider (dev)"</span>,
+    <span class="k">"metric"</span>: <span class="s">"execution acc"</span>, <span class="k">"value"</span>: <span class="n">0.71</span> }],
+  <span class="k">"validate_against"</span>: <span class="s">"vllm-a100"</span>
+}</pre></div>
+    <div><div class="callh"><span>← result <b class="badc">422</b></span><span>6.2 s</span></div>
+<pre>{
+  <span class="k">"status"</span>: <span class="s">"validation_failed"</span>,
+  <span class="k">"run"</span>: <span class="n">4821</span>,
+  <span class="k">"revision"</span>: <span class="s">"e02a6f3"</span>,
+  <span class="k">"listed"</span>: <span class="b">false</span>,
+  <span class="k">"failures"</span>: [
+    { <span class="k">"check"</span>: <span class="s">"rank_le_max"</span>,
+      <span class="k">"detail"</span>: <span class="s">"256 &gt; 64"</span> },
+    { <span class="k">"check"</span>: <span class="s">"size_vs_rank"</span>,
+      <span class="k">"detail"</span>: <span class="s">"4.78 GiB vs ~300 MiB; dense lm_head"</span> }
+  ],
+  <span class="k">"warnings"</span>: [<span class="s">"license_terms"</span>],
+  <span class="k">"evals_stored_as"</span>: <span class="s">"self_reported"</span>
+}</pre></div>
+  </aside>
+</section>
+
+<!-- Screen 5 -->
+<div class="slabel">Screen 5 — API keys &amp; audit log</div>
+<section class="app">
+  <nav class="nav">
+    <div class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 10 11 3l8 7v9H3z" fill="none" stroke="#8a7bff" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 19v-5h3v5M12 14h3v2h-3z" fill="none" stroke="#b3a9ff" stroke-width="1.3"/></svg><div><b>LoRA House</b><small>index · hf hub</small></div></div>
+    <a><span class="ico">▦</span>Catalog<span class="n">1,284</span></a>
+    <a><span class="ico">◫</span>Pools<span class="n">7</span></a>
+    <a><span class="ico">▤</span>Servers<span class="n">2</span></a>
+    <a class="on"><span class="ico">⚿</span>API keys<span class="n">4</span></a>
+    <a><span class="ico">≡</span>Audit log</a>
+    <div class="navfoot"><span class="dot" style="display:inline-block;margin-right:6px"></span>vllm-a100 online<br>hf: @researcher</div>
+  </nav>
+  <main class="main">
+    <div class="top">
+      <div class="crumbs">settings / <b>API keys</b></div>
+      <div class="topr"><span class="btn pri">＋ New scoped key</span></div>
+    </div>
+    <div class="tw" style="margin-bottom:18px"><table style="min-width:720px">
+      <thead><tr><th class="so">Key name</th><th>Prefix</th><th>Scopes</th><th class="so">Created</th><th class="sd">Last used</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="nm">planner-bot</td><td class="mono t2">lh_9f2c…a71e</td><td class="scopes"><span class="sc">read</span><span class="sc p">pull</span></td><td class="mono t2">2026-11-14</td><td class="mono">2 min ago <span class="sub">via MCP</span></td><td><span class="btn ghost" style="padding:3px 9px">Revoke</span></td></tr>
+        <tr><td class="nm">ci-registrar</td><td class="mono t2">lh_41b0…0d3c</td><td class="scopes"><span class="sc">read</span><span class="sc w">write</span></td><td class="mono t2">2026-11-20</td><td class="mono">22 min ago <span class="sub">via REST</span></td><td><span class="btn ghost" style="padding:3px 9px">Revoke</span></td></tr>
+        <tr><td class="nm">eval-harness</td><td class="mono t2">lh_c7e5…19fa</td><td class="scopes"><span class="sc">read</span></td><td class="mono t2">2026-12-01</td><td class="mono">3 h ago <span class="sub">via REST</span></td><td><span class="btn ghost" style="padding:3px 9px">Revoke</span></td></tr>
+        <tr><td class="nm">personal-admin</td><td class="mono t2">lh_2a88…be07</td><td class="scopes"><span class="sc">read</span><span class="sc p">pull</span><span class="sc w">write</span><span class="sc d">delete</span></td><td class="mono t2">2026-10-30</td><td class="mono">1 d ago <span class="sub">via CLI</span></td><td><span class="btn ghost" style="padding:3px 9px">Revoke</span></td></tr>
+      </tbody>
+    </table></div>
+    <div class="card" style="padding:0;overflow:hidden">
+      <h3 style="padding:12px 16px 0">Audit log <em class="mono t2">last 5 events · all keys</em></h3>
+      <div class="tw" style="border:0;border-radius:0;border-top:1px solid var(--line)"><table style="min-width:720px">
+        <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Target</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td class="mono t2 nw">12-10 14:02:12</td><td class="who"><em>agent</em>planner-bot</td><td class="mono">pull_pool</td><td class="mono t2">clinical-legal-pipeline → vllm-a100</td><td><span class="cp ok">✓ ok</span></td></tr>
+          <tr><td class="mono t2 nw">12-10 14:02:09</td><td class="who"><em>agent</em>planner-bot</td><td class="mono">search_adapters</td><td class="mono t2">"answer clinical questions"</td><td><span class="cp ok">✓ ok</span></td></tr>
+          <tr><td class="mono t2 nw">12-10 13:47:05</td><td class="who"><em>user</em>@researcher</td><td class="mono">unlist_adapter</td><td class="mono t2">sql-legacy · HF repo untouched</td><td><span class="cp ok">✓ ok</span></td></tr>
+          <tr><td class="mono t2 nw">12-10 13:40:22</td><td class="who"><em>agent</em>ci-registrar</td><td class="mono">register_adapter</td><td class="mono t2">philschmid/code-llama-3-1-8b-text-to-sql-lora</td><td><span class="cp bad">✗ 422 validation</span></td></tr>
+          <tr><td class="mono t2 nw">12-10 11:15:09</td><td class="who"><em>agent</em>eval-harness</td><td class="mono">add_to_pool</td><td class="mono t2">clinical-legal-pipeline</td><td><span class="cp bad">✗ 403 missing scope: write</span></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </main>
+  <aside class="rail">
+    <div class="railh"><h4>Agent view</h4><div class="rtabs"><span class="on">MCP</span><span>REST</span><span>curl</span></div></div>
+    <div><div class="callh"><span>→ call <b>whoami</b></span><span>key lh_9f2c…a71e</span></div>
+<pre>{}</pre></div>
+    <div><div class="callh"><span>← result <b class="okc">200</b></span><span>3 ms</span></div>
+<pre>{
+  <span class="k">"principal"</span>: <span class="s">"agent:planner-bot"</span>,
+  <span class="k">"owner"</span>: <span class="s">"hf:@researcher"</span>,
+  <span class="k">"scopes"</span>: [<span class="s">"read"</span>, <span class="s">"pull"</span>],
+  <span class="k">"tools"</span>: [<span class="s">"search_adapters"</span>, <span class="s">"get_adapter"</span>,
+            <span class="s">"check_compatibility"</span>, <span class="s">"pull_pool"</span>],
+  <span class="k">"denied"</span>: [<span class="s">"register_adapter"</span>, <span class="s">"add_to_pool"</span>,
+             <span class="s">"unlist_adapter"</span>]
+}</pre></div>
+    <div><div class="callh"><span>← example denial <b class="badc">403</b></span><span>eval-harness</span></div>
+<pre>{
+  <span class="k">"error"</span>: <span class="s">"insufficient_scope"</span>,
+  <span class="k">"required"</span>: <span class="s">"write"</span>,
+  <span class="k">"granted"</span>: [<span class="s">"read"</span>]
+}</pre></div>
+    <div class="rnote">Each MCP tool maps to one scope. delete only ever unlists from the index; it cannot touch Hugging Face repos.</div>
+  </aside>
+</section>
+
+</div>
+</body>
+</html>

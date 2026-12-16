@@ -1,0 +1,24 @@
+{% import "_macros.html" as m with context %}
+<nav class="nav" aria-label="Main">
+  <a class="brand" href="/"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 10 11 3l8 7v9H3z" fill="none" stroke="#8a7bff" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 19v-5h3v5M12 14h3v2h-3z" fill="none" stroke="#b3a9ff" stroke-width="1.3"/></svg><div><b>LoRA House</b><small>index · hf hub</small></div></a>
+  {{ m.navlink("/adapters", "catalog", "▦", "Catalog", nav.counts.catalog) }}
+  {{ m.navlink("/pools", "pools", "◫", "Pools", nav.counts.pools) }}
+  {% if user %}
+  {{ m.navlink("/publish", "publish", "＋", "Publish") }}
+  {{ m.navlink("/me/adapters", "mine", "◧", "My adapters", nav.counts.mine) }}
+  <div class="navsep"></div>
+  {{ m.navlink("/settings/profiles", "profiles", "▤", "Servers", nav.counts.profiles) }}
+  {{ m.navlink("/settings/keys", "keys", "⚿", "API keys", nav.counts["keys"]) }}
+  {% if principal.is_curator %}{{ m.navlink("/admin/review", "review", "✓", "Review", nav.counts.review) }}{% endif %}
+  {% if principal.is_admin %}{{ m.navlink("/admin/audit", "audit", "≡", "Audit log") }}{% endif %}
+  {% endif %}
+  <div class="navfoot">
+    {% if user %}
+      {% if nav.runner %}<span class="rs"><span class="dot{% if not nav.runner.online %} n{% endif %}" style="margin-right:6px"></span>{{ nav.runner.name }} {{ "online" if nav.runner.online else "runner offline" }}<br></span>{% endif %}
+      hf: @{{ user.hf_username }}{% if user.role.value != "user" %} · {{ user.role.value }}{% endif %}<br>
+      <form method="post" action="/logout">{{ m.csrf_input() }}<button class="linkbtn" type="submit">sign out</button></form>
+    {% else %}
+      <a class="lnk" href="/login?next={{ pg.request.url.path|urlencode }}">sign in with HF</a>
+    {% endif %}
+  </div>
+</nav>

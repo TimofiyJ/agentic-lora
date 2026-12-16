@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Server profiles{% endblock %}
+{% macro pf(name, label, req=false, hint="", ph="", full=false) -%}
+<div class="f{{ ' full' if full }}"><label for="sp-{{ name }}">{{ label }}{% if req %} <i>*</i>{% endif %}{% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</label>
+  <input id="sp-{{ name }}" class="in" name="{{ name }}" value="{{ values.get(name, '') }}"{% if ph %} placeholder="{{ ph }}"{% endif %}{% if req %} required{% endif %}></div>
+{%- endmacro %}
+{% block main %}
+<div class="top">
+  <div class="crumbs">settings / <b>server profiles</b></div>
+  <div class="topr"><a class="btn pri" href="/settings/profiles#profile-form">＋ New profile</a></div>
+</div>
+<div class="tw mb"><table>
+  <thead><tr><th>Name</th><th>Base model</th><th>vLLM</th><th>max_lora_rank</th><th>max_loras</th><th>Controller</th><th>Runner</th><th></th></tr></thead>
+  <tbody>
+  {% for p in profiles %}
+    <tr{% if editing and editing.id == p.id %} class="sel"{% endif %}>
+      <td class="nm">{{ p.name }}<span class="sub">{{ (p.id|string)[:8] }}</span></td>
+      <td class="mono nw" title="{{ p.base_model }}">{{ p.base_model|short_model }}</td>
+      <td class="mono t2">{{ p.engine_version or "—" }}</td><td class="mono">{{ p.max_lora_rank }}</td><td class="mono">{{ p.max_loras }}</td>
+      <td class="mono t2"><div class="ell" title="{{ p.controller_url }}">{{ p.controller_url }}</div></td>
+      <td class="nw">{% if online[p.id] %}<span class="cp ok">● online</span>{% else %}<span class="cp na">○ offline</span>{% endif %}<span class="sub">seen {{ p.runner_last_seen_at|ago }}</span></td>
+      <td class="nw"><a class="btn sm" href="/settings/profiles?edit={{ p.id }}#profile-form">Edit</a>
+        <form method="post" action="/settings/profiles/{{ p.id }}/delete" class="inline">{{ m.csrf_input() }}<button class="btn sm dz" type="submit">Delete</button></form></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="empty">No server profiles. A profile describes one vLLM + lora_controller deployment; compat checks and pulls run against it.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{{ m.errbox(error) }}
+<div class="card mb" id="profile-form">
+  <h3>{{ "Edit profile " ~ editing.name if editing else "New server profile" }} <em class="mono t2">paths are absolute; max_lora_rank matches --max-lora-rank</em></h3>
+  <form method="post" action="/settings/profiles{{ '/' ~ editing.id if editing else '' }}" class="form">
+    {{ m.csrf_input() }}
+    {{ pf("name", "name", true, "", "vast-5000ada") }}
+    <div class="f"><label for="sp-base">base model <i>*</i></label>
+      <input id="sp-base" class="in" name="base_model" list="sp-models" value="{{ values.get('base_model', '') }}" required>
+      <datalist id="sp-models">{% for b in base_models %}<option value="{{ b }}">{% endfor %}</datalist></div>
+    {{ pf("engine_version", "vLLM version", false, "", "0.28.0") }}
+    {{ pf("base_revision", "base revision", false, "optional SHA", "") }}
+    <div class="f"><label for="sp-rank">max_lora_rank <i>*</i></label>
+      <select id="sp-rank" class="in" name="max_lora_rank">{% for r in ranks %}<option{% if values.get('max_lora_rank')|string == r|string %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+    {{ pf("max_loras", "max_loras", true, "GPU LoRA slots", "4") }}
+    {{ pf("supported_target_modules", "supported target modules", false, "comma separated; empty = unverifiable warning", "q_proj, k_proj, …", true) }}
+    {{ pf("max_adapter_bytes", "max adapter bytes", false, "optional", "") }}
+    {{ pf("controller_url", "controller URL", true, "lora_controller", "http://lora-controller:8001") }}
+    {{ pf("runner_adapters_dir", "runner adapters dir", true, "", "/data/lorahouse") }}
+    {{ pf("vllm_adapters_dir", "vLLM adapters dir", true, "", "/data/lorahouse") }}
+    {{ pf("adapters_yaml_path", "adapters.yaml path", true, "", "/app/adapters.yaml") }}
+    <div class="f full row l"><button class="btn pri" type="submit">{{ "Save changes" if editing else "Create profile" }}</button>{% if editing %}<a class="btn ghost" href="/settings/profiles">Cancel</a>{% endif %}</div>
+  </form>
+</div>
+
+{% if profiles %}
+<div class="card">
+  <h3>Runner setup <em class="mono t2">runs next to lora_controller on the GPU host</em></h3>
+  {% set p = editing or profiles[0] %}
+  <p class="t2" style="font-size:13px">Create a key with scope <span class="mono">pull</span> restricted to “{{ p.name }}” under <a class="lnk" href="/settings/keys">API keys</a>, then add this service:</p>
+<pre>runner:
+  image: lorahouse:latest
+  command: ["python", "-m", "lorahouse.runner"]
+  environment:
+    LORAHOUSE_URL: {{ base_url }}
+    LORAHOUSE_API_KEY: lh_…            # pull scope, profile {{ p.name }}
+    RUNNER_PROFILE_ID: {{ p.id }}
+    CONTROLLER_URL: {{ p.controller_url }}
+  volumes:
+    - {{ p.runner_adapters_dir }}:{{ p.runner_adapters_dir }}</pre>
+</div>
+{% endif %}
+{% endblock %}

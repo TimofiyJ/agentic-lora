@@ -1,0 +1,32 @@
+<aside class="rail" id="rail" aria-label="Agent view"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <input type="radio" name="rtab" id="rt-mcp" class="rt" checked>
+  <input type="radio" name="rtab" id="rt-rest" class="rt">
+  <input type="radio" name="rtab" id="rt-curl" class="rt">
+  <div class="railh"><h4>Agent view</h4><div class="rtabs"><label for="rt-mcp">MCP</label><label for="rt-rest">REST</label><label for="rt-curl">curl</label></div></div>
+  {% for c in rail.calls %}
+  <div class="call">
+    <div class="v v-mcp">
+      {% if c.mcp_tool %}
+      <div class="callh"><span>→ call <b>{{ c.mcp_tool }}</b></span><span>scope: {{ c.scope or "public" }}</span></div>
+      <pre>{{ (c.mcp_args or {})|json_hl }}</pre>
+      {% else %}
+      <div class="callh"><span>→ <b>{{ c.method }}</b> {{ c.path }}</span><span>{{ "session only" if c.auth == "session" else "scope: " ~ (c.scope or "public") }}</span></div>
+      {% if c.mcp_note %}<div class="rnote i">{{ c.mcp_note }}</div>{% endif %}
+      {% endif %}
+    </div>
+    <div class="v v-rest">
+      <div class="callh"><span>→ <b>{{ c.method }}</b> {{ c.path }}</span><span>{{ "session only" if c.auth == "session" else "scope: " ~ (c.scope or "public") }}</span></div>
+      {% if c.body is not none %}<pre>{{ c.body|json_hl }}</pre>{% endif %}
+    </div>
+    <div class="v v-curl"><pre class="wrap">{{ c.curl(base_url) }}</pre></div>
+    {% if c.result is not none %}
+    <div><div class="callh"><span>← result <b class="{{ 'okc' if c.ok else 'badc' }}">{{ c.status }}</b></span><span>{{ c.result_note }}</span></div>
+<pre>{{ c.result|json_hl }}</pre></div>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="rnote i">This page has no agent equivalent.</div>
+  {% endfor %}
+  {% for n in rail.notes %}<div class="rnote">{{ n }}</div>{% endfor %}
+  {% if envelope %}<div><div class="callh"><span>← error envelope <b class="badc">{{ error.status_code }}</b></span><span>spec §7</span></div><pre>{{ envelope|json_hl }}</pre></div>{% endif %}
+</aside>

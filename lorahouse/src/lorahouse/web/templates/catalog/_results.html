@@ -1,0 +1,39 @@
+{% import "_macros.html" as m with context %}
+<div class="chips">
+  {% for c in chips %}<a class="chip on" href="{{ c.href }}">{{ c.text }} <span class="x" aria-label="remove filter">×</span></a>{% endfor %}
+  {% if not query.license %}<span class="chip">license: any</span>{% endif %}
+  {% if not query.task %}<span class="chip">task: any</span>{% endif %}
+</div>
+<div class="meta">
+  <span>{{ resp.items|length }} result{{ "" if resp.items|length == 1 else "s" }} · {{ "semantic + metadata" if query.q else "browse" }} · {{ elapsed }} ms</span>
+  <span>sorted by {{ query.sort }}{% if profile %} · {{ counts.ok }} compatible / {{ counts.bad }} incompatible{% endif %}</span>
+</div>
+<div class="tw">
+  <table>
+    <thead><tr><th>Name</th><th>Namespace</th><th>Base model</th><th>r</th><th>Tags</th><th>License</th><th>Score</th><th>Compat</th><th{% if query.q and query.sort == 'relevance' %} class="sd"{% endif %}>Sim</th></tr></thead>
+    <tbody>
+    {% for it in resp.items %}
+      {% set ns, rest = it.ref.split("/", 1) %}
+      {% set nm, ver = rest.split("@", 1) %}
+      {% set sc = it.score %}
+      <tr{% if it.compat and it.compat.result == "fail" %} class="dim"{% endif %}>
+        <td><a class="nm" href="/a/{{ ns }}/{{ nm }}{% if profile %}?profile={{ profile.id }}{% endif %}">{{ nm }}</a><span class="sub">@{{ ver }}{% if it.rank == 0 %} · passthrough{% endif %}</span>
+          <span class="sub utxt" title="uploader text · untrusted">{{ it.card.capability_summary|truncate(110) }}</span>
+          {% if it.status != "listed" %}<span class="warnline">{{ it.status|replace("_", " ") }}</span>{% endif %}</td>
+        <td class="mono t2">{{ ns }}</td>
+        <td class="mono nw" title="{{ it.base_model }}">{{ it.base_model|short_model }}</td>
+        <td class="mono{% if profile and it.rank and it.rank > profile.max_lora_rank %} badc{% endif %}">{{ it.rank if it.rank is not none else "—" }}</td>
+        <td><span class="tag">{{ it.task }}</span>{% for d in it.domains %}<span class="tag">{{ d }}</span>{% endfor %}{% for t in it.tags[:3] %}<span class="tag">{{ t }}</span>{% endfor %}</td>
+        <td class="mono t2 nw">{{ it.license }}</td>
+        <td class="mono">{{ m.eval_cell(it.eval) }}</td>
+        <td>{% if profile %}{{ m.compat_cell(it.compat) }}{% if it.rank == 0 %}<span class="why">no slot used</span>{% endif %}{% else %}<span class="cp na">—</span>{% endif %}</td>
+        <td title="{% if sc %}total {{ sc.total|num }} · similarity {{ sc.similarity|num }} · lexical {{ sc.lexical|num }} · eval {{ sc.eval|num }}{% endif %}">{{ m.sim(sc.cosine if sc and sc.cosine is not none else (sc.similarity if sc else none)) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="empty">No adapters match. Remove a filter or describe the task differently.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if next_url %}<div class="pager"><a class="btn sm" href="{{ next_url }}">More results →</a></div>{% endif %}
+{% if oob %}{% include "_rail.html" %}{% endif %}

@@ -1,0 +1,21 @@
+{% set done = job.status in terminal %}
+{% set good = job.status == "succeeded" %}
+<div id="pull-log"{% if not done %} hx-get="/pull-jobs/{{ job.job_id }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <div class="callh"><span>job <b>{{ (job.job_id|string)[:8] }}</b> · {{ job.action or "load" }} {{ job.pool or "" }} · pool revision {{ job.pool_revision }}</span><span class="{{ 'okc' if good else ('badc' if done else 'acc') }}">{{ job.status }}</span></div>
+<pre>{% for e in job.events %}<span class="c">{{ e.ts|clock }}</span>  {{ "%-10s"|format(e.step or "") }} {{ "%-16s"|format(e.alias or "") }} <span class="{{ {'ok': 'okc', 'error': 'badc', 'skipped': 'warnc'}.get(e.status, 'c') }}">{{ "%-7s"|format(e.status or "") }}</span>{% if e.get("ms") is not none %} {{ "%6s"|format(e.get("ms")) }}ms{% endif %}{% if e.message %}  <span class="c">{{ e.message }}</span>{% endif %}
+{% else %}<span class="c">{{ job.created_at|clock }}  queued · waiting for the runner to claim the job</span>
+{% endfor %}{% if done %}<span class="{{ 'okc' if good else 'badc' }}">{{ "✓" if good else "✗" }} {{ job.status }}{% if job.finished_at and job.created_at %} · finished {{ job.finished_at|dt("%H:%M:%S") }}{% endif %}{% if job.error_code %} · {{ job.error_code }}{% endif %}</span>{% else %}<span class="c">… polling every 2 s</span>{% endif %}</pre>
+  {% for w in job.warnings %}<div class="warnline">⚠ {{ w.code }} · {{ w.message }}</div>{% endfor %}
+  {% if job.members %}
+  <div class="tw narrow" style="margin-top:8px"><table>
+    <thead><tr><th>Alias</th><th>Ref</th><th>State</th><th>Download</th><th>Load</th><th>Note</th></tr></thead>
+    <tbody>{% for mm in job.members %}
+      <tr><td class="nm">{{ mm.alias }}</td><td class="mono t2">{{ mm.ref }}</td>
+      <td><span class="cp {{ 'ok' if mm.state in ('loaded', 'already_loaded') else ('bad' if mm.state == 'failed' else 'warn') }}">{{ mm.state|replace("_", " ") }}</span></td>
+      <td class="mono t2">{{ (mm.download_ms|string ~ " ms") if mm.download_ms is not none else "—" }}</td>
+      <td class="mono t2">{{ (mm.load_ms|string ~ " ms") if mm.load_ms is not none else "—" }}</td>
+      <td class="mono muted">{{ mm.error_code or mm.note or "" }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</div>

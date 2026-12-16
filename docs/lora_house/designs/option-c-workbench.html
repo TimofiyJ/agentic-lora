@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoRA House Workbench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#f5f0e6; --paper-2:#ede5d6; --surface:#fffdf8; --surface-2:#faf6ee;
+  --ink:#221d17; --ink-2:#5a5147; --ink-3:#8b8174; --line:#e4dacb; --line-2:#d4c7b2;
+  --warm:#c2562f; --warm-ink:#9a3f1f; --warm-soft:#f7e3d7;
+  --cool:#2d6a73; --cool-ink:#1f4f56; --cool-soft:#dcebea;
+  --ok:#3d7a4c; --ok-soft:#e2efdf; --amber:#9c6210; --amber-soft:#fbefd4;
+  --bad:#b03a2e; --bad-soft:#f8e0db; --code-bg:#2a241d; --code-ink:#efe6d6;
+  --scrim:rgba(34,29,23,.38);
+  --shadow:0 1px 2px rgba(70,45,20,.06),0 10px 28px -14px rgba(70,45,20,.22);
+  --shadow-lg:0 2px 6px rgba(70,45,20,.08),0 30px 60px -24px rgba(70,45,20,.35);
+  --r-sm:8px; --r:14px; --r-lg:20px;
+  --serif:"Fraunces",Georgia,serif; --sans:"Instrument Sans",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#1a1714; --paper-2:#231f1a; --surface:#25201b; --surface-2:#2c2620;
+    --ink:#f1e9dc; --ink-2:#c3b8a8; --ink-3:#8f8577; --line:#3a332b; --line-2:#4a4137;
+    --warm:#e2774f; --warm-ink:#f0a283; --warm-soft:#3d2519;
+    --cool:#6fb2ba; --cool-ink:#9fd0d5; --cool-soft:#1c3335;
+    --ok:#7fbf8c; --ok-soft:#1f3123; --amber:#e3a94a; --amber-soft:#3a2c14;
+    --bad:#ec7d6f; --bad-soft:#3d1f1a; --code-bg:#120f0c; --scrim:rgba(0,0,0,.55);
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px -14px rgba(0,0,0,.6);
+    --shadow-lg:0 30px 60px -24px rgba(0,0,0,.8);
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 14px/1.5 var(--sans);overflow-x:hidden}
+h1,h2,h3,h4{font-family:var(--serif);font-weight:500;margin:0;letter-spacing:-.01em;line-height:1.2}
+p{margin:0}
+code,.mono{font-family:var(--mono);font-size:12px}
+.wrap{max-width:1320px;margin:0 auto;padding:0 24px}
+.muted{color:var(--ink-2)} .faint{color:var(--ink-3)}
+.break{overflow-wrap:anywhere}
+
+/* banner + screen labels */
+.banner{background:var(--ink);color:var(--paper);padding:14px 0}
+.banner .wrap{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.banner b{font-family:var(--serif);font-weight:500;font-size:18px}
+.banner span{font-size:13px;opacity:.7}
+.screen{padding:44px 0 8px}
+.screen-label{display:inline-flex;gap:8px;align-items:center;font:600 11px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);margin-bottom:14px}
+.screen-label::before{content:"";width:18px;height:2px;background:var(--warm);border-radius:2px}
+.frame{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-lg);overflow:hidden;position:relative}
+
+/* app header */
+.appbar{display:flex;align-items:center;gap:20px;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--surface);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font:500 20px/1 var(--serif)}
+.brand em{font-style:italic;color:var(--warm)}
+.nav{display:flex;gap:4px;flex-wrap:wrap}
+.nav a{padding:7px 12px;border-radius:999px;color:var(--ink-2);text-decoration:none;font-weight:500;font-size:13px}
+.nav a.on{background:var(--paper-2);color:var(--ink)}
+.appbar .right{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--warm),var(--cool));color:#fff;display:grid;place-items:center;font:600 12px var(--sans)}
+
+/* primitives */
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:500;background:var(--paper-2);color:var(--ink-2);white-space:nowrap;border:1px solid transparent}
+.chip.cool{background:var(--cool-soft);color:var(--cool-ink)}
+.chip.warm{background:var(--warm-soft);color:var(--warm-ink)}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}
+.chip.amber{background:var(--amber-soft);color:var(--amber)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}
+.chip.line{background:transparent;border-color:var(--line-2)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:10px;font:600 13px/1 var(--sans);border:1px solid var(--line-2);background:var(--surface);color:var(--ink);white-space:nowrap}
+.btn.primary{background:var(--warm);border-color:var(--warm);color:#fff;box-shadow:0 6px 16px -8px var(--warm)}
+.btn.cool{background:var(--cool);border-color:var(--cool);color:#fff}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--ink-2)}
+.btn.sm{padding:7px 11px;font-size:12px;border-radius:8px}
+.btn[aria-disabled="true"]{background:var(--paper-2);border-color:var(--line);color:var(--ink-3);box-shadow:none}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);min-width:0}
+.panel-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:16px 18px 10px}
+.panel-h h3{font-size:18px}
+.eyebrow{font:600 11px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.panel-b{padding:4px 18px 18px}
+.kv{display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:8px 16px;margin:0;font-size:13px}
+.kv dt{color:var(--ink-3)} .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+pre{margin:0;background:var(--code-bg);color:var(--code-ink);font:400 12px/1.6 var(--mono);padding:14px 16px;border-radius:var(--r-sm);overflow-x:auto;max-width:100%}
+pre .k{color:#e9a27f} pre .s{color:#9fd0c4} pre .c{color:#8f8577}
+.ico{width:16px;height:16px;flex:none}
+
+/* workbench */
+.task{padding:22px;border-bottom:1px solid var(--line);background:radial-gradient(1200px 200px at 10% 0%,var(--warm-soft),transparent 70%),var(--surface)}
+.task h1{font-size:30px;margin-bottom:4px}
+.task h1 i{color:var(--warm)}
+.prompt{margin-top:16px;display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1.5px solid var(--line-2);border-radius:var(--r);padding:14px 14px 14px 18px;box-shadow:var(--shadow)}
+.prompt .txt{flex:1;min-width:0;font:400 17px/1.5 var(--serif);color:var(--ink)}
+.prompt .txt::after{content:"";display:inline-block;width:2px;height:20px;background:var(--warm);vertical-align:-4px;margin-left:2px}
+.decomp{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:13px}
+.decomp .arrow{color:var(--ink-3)}
+.panes{display:grid;grid-template-columns:290px minmax(0,1fr) 310px;gap:18px;padding:20px}
+.sugg-group{padding:10px 0;border-top:1px dashed var(--line)}
+.sugg-group:first-child{border-top:0;padding-top:0}
+.sugg-step{font:600 12px var(--sans);color:var(--ink-2);margin-bottom:8px;display:flex;gap:8px;align-items:center}
+.num{width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--paper);display:inline-grid;place-items:center;font:600 11px var(--sans);flex:none}
+.sugg{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);margin-bottom:6px}
+.sugg .nm{font-weight:600}
+.sugg .meta{font-size:12px;color:var(--ink-3);overflow-wrap:anywhere}
+.sugg .body{flex:1;min-width:0}
+.score{font:500 12px var(--mono);color:var(--cool-ink);background:var(--cool-soft);padding:2px 6px;border-radius:6px}
+.sugg.added{border-color:var(--cool);background:var(--cool-soft)}
+.sugg.off{opacity:.55;background:transparent;border-style:dashed}
+.sugg.off .why{font-size:12px;color:var(--bad);font-weight:500}
+.pool-name{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pool-name h3{font-size:22px}
+.pipeline{position:relative;padding:6px 0 0}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1.15fr);align-items:center;margin-bottom:14px;position:relative}
+.stage:not(:last-child)::after{content:"";position:absolute;left:26px;bottom:-14px;height:14px;border-left:2px dashed var(--line-2)}
+.step{padding:12px 14px;border-radius:12px;background:var(--paper-2);display:flex;gap:10px;min-width:0}
+.step b{display:block;font-size:14px}
+.step span{font-size:12px;color:var(--ink-2)}
+.link{display:grid;place-items:center;color:var(--ink-3)}
+.adapter{padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line-2);min-width:0;box-shadow:var(--shadow)}
+.adapter .top{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.adapter .nm{font:500 17px var(--serif)}
+.adapter .repo{font:400 11.5px var(--mono);color:var(--ink-3);overflow-wrap:anywhere;margin-top:2px}
+.adapter .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.adapter.pass{border-style:dashed;background:var(--surface-2);box-shadow:none}
+.caution{margin-top:8px;display:flex;gap:6px;align-items:flex-start;font-size:12px;color:var(--amber);background:var(--amber-soft);padding:6px 9px;border-radius:8px}
+.gpu{margin-top:20px;padding:16px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.gpu-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.slot{border-radius:10px;padding:10px;min-height:66px;border:1.5px solid var(--line-2);background:var(--surface);font-size:12px;min-width:0}
+.slot b{display:block;font:500 15px var(--serif)}
+.slot.new{border-color:var(--warm);background:var(--warm-soft)}
+.slot.res{border-color:var(--cool);background:var(--cool-soft)}
+.slot.free{border-style:dashed;background:transparent;color:var(--ink-3);display:grid;place-items:center;text-align:center}
+.slot .sl{font:600 10px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.budget{margin-top:14px}
+.bar{height:10px;border-radius:999px;background:var(--paper-2);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--c)}
+.server-status{display:flex;gap:10px;align-items:center;padding:12px;border-radius:12px;background:var(--ok-soft);color:var(--ok);font-weight:600;font-size:13px;margin-bottom:14px}
+.pulse{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 25%,transparent)}
+.checks{list-style:none;margin:0;padding:0}
+.checks li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.checks li:first-child{border-top:0}
+.checks .st{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;flex:none;font:700 11px var(--sans)}
+.st.ok{background:var(--ok-soft);color:var(--ok)} .st.no{background:var(--bad-soft);color:var(--bad)} .st.warn{background:var(--amber-soft);color:var(--amber)}
+.checks small{display:block;color:var(--ink-3);font-size:12px}
+.subhead{font:600 12px var(--sans);color:var(--ink-2);margin:16px 0 6px;display:flex;justify-content:space-between}
+.actionbar{display:flex;align-items:center;gap:10px;padding:14px 20px;border-top:1px solid var(--line);background:var(--surface);flex-wrap:wrap}
+.actionbar .summary{margin-right:auto;font-size:13px;color:var(--ink-2)}
+.actionbar .summary b{color:var(--ink)}
+
+/* drawer */
+.stage-bg{position:absolute;inset:0;overflow:hidden;display:grid;grid-template-columns:260px 1fr;gap:18px;padding:20px;filter:saturate(.6)}
+.ghost-block{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);height:140px;margin-bottom:14px}
+.ghost-block.tall{height:420px}
+.scrim{position:absolute;inset:0;background:var(--scrim);backdrop-filter:blur(2px)}
+.drawer-wrap{position:relative;display:flex;justify-content:flex-end}
+.drawer{position:relative;width:min(620px,100%);background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow-lg);overflow:hidden;display:flex;flex-direction:column}
+.drawer-h{padding:20px 24px 16px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:flex-start}
+.drawer-h h2{font-size:30px}
+.drawer-h .x{margin-left:auto;width:34px;height:34px;border-radius:50%;border:1px solid var(--line-2);display:grid;place-items:center;color:var(--ink-2);flex:none}
+.drawer-b{padding:20px 24px;display:flex;flex-direction:column;gap:20px;flex:1}
+.capcard{border-radius:var(--r);padding:20px;background:linear-gradient(180deg,var(--warm-soft),var(--surface) 60%);border:1px solid color-mix(in srgb,var(--warm) 35%,var(--line))}
+.capcard .summary{font:400 19px/1.4 var(--serif);margin:8px 0 16px}
+.uw{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.uw h4{font:600 12px var(--sans);margin-bottom:6px;display:flex;gap:6px;align-items:center}
+.uw ul{margin:0;padding-left:18px;font-size:13px;color:var(--ink-2)}
+.uw li{margin-bottom:3px}
+.example{margin-top:16px;display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:8px;align-items:stretch}
+.example .box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;min-width:0}
+.example .box .eyebrow{display:block;margin-bottom:6px}
+.example .arr{display:grid;place-items:center;color:var(--warm)}
+.section-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.section-h h3{font-size:18px}
+.evals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.eval{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-2)}
+.eval b{font:500 24px var(--serif);display:block}
+.eval span{font-size:12px;color:var(--ink-2)}
+.verdict{display:flex;gap:12px;align-items:center;padding:14px;border-radius:12px;background:var(--ok-soft);color:var(--ok)}
+.verdict b{font:500 17px var(--serif);color:var(--ink)}
+.drawer-f{padding:16px 24px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--surface-2)}
+.unlist{margin-left:auto;font-size:12px;color:var(--ink-3);text-decoration:underline;text-underline-offset:3px}
+
+/* status */
+.status-hero{padding:24px 22px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);background:radial-gradient(900px 200px at 0% 0%,var(--ok-soft),transparent 70%),var(--surface)}
+.status-hero h2{font-size:26px}
+.big-check{width:46px;height:46px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;flex:none}
+.status-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;padding:20px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tile{border-radius:12px;padding:14px;border:1px solid var(--line);background:var(--surface-2);min-width:0}
+.tile .sl{font:600 10px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.tile b{font:500 19px var(--serif);display:block;margin:6px 0 8px}
+.tile .row{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-2);gap:6px}
+.tile .row span:last-child{font-family:var(--mono);color:var(--ink)}
+.tile.on{border-color:var(--ok);background:linear-gradient(180deg,var(--ok-soft),var(--surface-2))}
+.tile.free{border-style:dashed;background:transparent;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:var(--ink-3)}
+.timeline{list-style:none;margin:0;padding:0;position:relative}
+.timeline li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:12px;padding:0 0 18px;position:relative}
+.timeline li::before{content:"";position:absolute;left:10px;top:22px;bottom:0;border-left:2px solid var(--line)}
+.timeline li:last-child::before{display:none}
+.timeline .node{width:22px;height:22px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;font:700 10px var(--sans)}
+.timeline .node.skip{background:var(--paper-2);color:var(--ink-3);border:1.5px dashed var(--line-2)}
+.timeline .what{font-size:13px;min-width:0;overflow-wrap:anywhere}
+.timeline .what code{background:var(--paper-2);padding:1px 6px;border-radius:5px}
+.timeline .ms{font:500 12px var(--mono);color:var(--ink-2)}
+.tl-bar{height:6px;border-radius:3px;background:var(--cool);margin-top:6px;opacity:.75}
+.agent-card{background:linear-gradient(180deg,var(--cool-soft),var(--surface) 40%)}
+.tabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
+.tabs span{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;color:var(--ink-2);border:1px solid var(--line)}
+.tabs span.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+
+/* wizard */
+.wiz-h{padding:22px;border-bottom:1px solid var(--line);background:var(--surface)}
+.wiz-h h2{font-size:28px}
+.stepper{display:flex;gap:0;align-items:center;margin-top:18px;max-width:640px}
+.stp{display:flex;align-items:center;gap:10px;font-weight:600;font-size:13px;color:var(--ink-2);white-space:nowrap}
+.stp .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--line-2);font-size:12px;background:var(--surface)}
+.stp.done .n{background:var(--cool);border-color:var(--cool);color:#fff}
+.stp.cur .n{background:var(--warm);border-color:var(--warm);color:#fff;box-shadow:0 0 0 4px var(--warm-soft)}
+.stp.cur{color:var(--ink)}
+.stp-line{flex:1;height:2px;background:var(--cool);margin:0 12px;min-width:16px;border-radius:2px}
+.wiz-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;padding:20px}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--paper-2);gap:2px;flex-wrap:wrap}
+.seg span{padding:7px 12px;border-radius:8px;font-size:12px;font-weight:600;color:var(--ink-2)}
+.seg span.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.field{margin-top:12px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface-2);font:400 13px var(--mono);overflow-wrap:anywhere}
+.agent-view{border:1px dashed var(--line-2);border-radius:var(--r);padding:16px;background:var(--surface-2);margin-top:14px}
+.fail-box{border:1px solid color-mix(in srgb,var(--bad) 40%,var(--line));background:var(--bad-soft);border-radius:12px;padding:14px;margin-top:14px;font-size:13px;color:var(--ink)}
+.fail-box b{color:var(--bad)}
+.fail-box ul{margin:8px 0 0;padding-left:18px;color:var(--ink-2)}
+.footer{padding:40px 0 60px;color:var(--ink-3);font-size:12px;text-align:center}
+
+@media (max-width:1100px){
+  .panes{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .panes .center{grid-column:1/-1;order:-1}
+}
+@media (max-width:860px){
+  .panes,.status-grid,.wiz-grid{grid-template-columns:minmax(0,1fr)}
+  .stage-bg{grid-template-columns:1fr}
+  .uw{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:0 16px}
+  .appbar{padding:12px 14px;gap:10px}
+  .nav,.appbar .chip.line{display:none}
+  .task,.wiz-h{padding:16px}
+  .task h1{font-size:24px}
+  .prompt{flex-direction:column}
+  .prompt .txt{font-size:16px}
+  .panes,.status-grid,.wiz-grid{padding:14px;gap:14px}
+  .stage{grid-template-columns:minmax(0,1fr)}
+  .stage .link{transform:rotate(90deg);height:26px}
+  .stage:not(:last-child)::after{display:none}
+  .slots,.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .evals{grid-template-columns:1fr 1fr}
+  .example{grid-template-columns:minmax(0,1fr)}
+  .example .arr{transform:rotate(90deg)}
+  .drawer-wrap{display:block}
+  .drawer-wrap .stage-bg,.drawer-wrap .scrim{display:none}
+  .drawer{position:relative;width:100%;border-left:0}
+  .drawer-h,.drawer-b,.drawer-f{padding-left:16px;padding-right:16px}
+  .drawer-h h2{font-size:24px}
+  .stp .lbl{display:none}
+  .actionbar{padding:14px}
+  .actionbar .btn{flex:1 1 auto}
+  .unlist{margin-left:0;width:100%}
+  .kv{grid-template-columns:1fr;gap:2px 0}
+  .kv dd{margin-bottom:8px}
+  .timeline li{grid-template-columns:22px minmax(0,1fr)}
+  .timeline .ms{grid-column:2}
+  .status-hero{padding:18px 16px}
+  .status-hero > div:nth-child(2){flex-basis:calc(100% - 62px)}
+  .status-hero h2{font-size:21px}
+}
+</style>
+</head>
+<body>
+
+<div class="banner"><div class="wrap"><b>Design option C — Pool Workbench</b><span>· static mockup · no functionality · all data is placeholder</span></div></div>
+
+<!-- Screen 1 -->
+<section class="screen"><div class="wrap">
+  <div class="screen-label">Screen 1 — Workbench (home)</div>
+  <div class="frame">
+    <header class="appbar">
+      <div class="brand">
+        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M3 12 13 3l10 9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" fill="var(--warm)"/><rect x="8" y="13" width="4" height="4" rx="1" fill="var(--surface)"/><rect x="14" y="13" width="4" height="4" rx="1" fill="var(--surface)"/><rect x="8" y="18" width="10" height="2" rx="1" fill="var(--surface)" opacity=".7"/></svg>
+        LoRA <em>House</em>
+      </div>
+      <nav class="nav"><a class="on">Workbench</a><a>Pools</a><a>Index</a><a>Publish</a><a>API keys</a></nav>
+      <div class="right">
+        <span class="chip ok"><span class="dot"></span>vllm-a100</span>
+        <span class="chip line">Signed in with Hugging Face</span>
+        <span class="avatar">RL</span>
+      </div>
+    </header>
+
+    <div class="task">
+      <span class="eyebrow">New pool · start from a task</span>
+      <h1>What should your agent <i>do</i>, step by step?</h1>
+      <div class="prompt">
+        <div class="txt">Summarise a patient record, check it for legal compliance issues, then fix the grammar</div>
+        <span class="btn cool">Find adapters
+          <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+      </div>
+      <div class="decomp">
+        <span class="faint">Decomposed into</span>
+        <span class="chip"><span class="num">1</span>summarise</span><span class="arrow">→</span>
+        <span class="chip"><span class="num">2</span>legal check</span><span class="arrow">→</span>
+        <span class="chip"><span class="num">3</span>clinical facts</span>
+        <span class="faint">· “fix the grammar” has no compatible adapter on vllm-a100</span>
+      </div>
+    </div>
+
+    <div class="panes">
+      <!-- left -->
+      <aside class="panel">
+        <div class="panel-h"><h3>Suggestions</h3><span class="eyebrow">semantic match</span></div>
+        <div class="panel-b">
+          <div class="sugg-group">
+            <div class="sugg-step"><span class="num">1</span>summarise</div>
+            <div class="sugg added"><div class="body"><div class="nm">summarizer</div><div class="meta">passthrough · no LoRA · r0</div></div><span class="score">0.88</span></div>
+          </div>
+          <div class="sugg-group">
+            <div class="sugg-step"><span class="num">2</span>legal check</div>
+            <div class="sugg added"><div class="body"><div class="nm">legal</div><div class="meta">flowertune-general-nlp · r32</div></div><span class="score">0.64</span></div>
+          </div>
+          <div class="sugg-group">
+            <div class="sugg-step"><span class="num">3</span>clinical facts</div>
+            <div class="sugg added"><div class="body"><div class="nm">medical</div><div class="meta">flowertune-medical · r32</div></div><span class="score">0.93</span></div>
+          </div>
+          <div class="sugg-group">
+            <div class="sugg-step" style="color:var(--ink-3)">Not usable on vllm-a100</div>
+            <div class="sugg off"><div class="body"><div class="nm">grammar</div><div class="why">base model mismatch (Qwen2.5-7B)</div></div><span class="score">0.91</span></div>
+            <div class="sugg off"><div class="body"><div class="nm">code</div><div class="why">base model mismatch (Qwen2.5-7B)</div></div><span class="score">0.22</span></div>
+            <div class="sugg off"><div class="body"><div class="nm">sql</div><div class="why">rank 256 &gt; 64</div></div><span class="score">0.19</span></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- centre -->
+      <main class="panel center">
+        <div class="panel-h">
+          <div class="pool-name"><h3>clinical-legal-review</h3><span class="chip warm">draft</span></div>
+          <span class="eyebrow">Pool pipeline</span>
+        </div>
+        <div class="panel-b">
+          <div class="pipeline">
+            <div class="stage">
+              <div class="step"><span class="num">1</span><div><b>Summarise</b><span>Condense the patient record</span></div></div>
+              <div class="link"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 8h12M10 4l4 4-4 4"/></svg></div>
+              <div class="adapter pass">
+                <div class="top"><span class="nm">summarizer</span><span class="chip line">passthrough</span></div>
+                <div class="repo">base model only · Llama-3.1-8B-Instruct · r0</div>
+                <div class="tags"><span class="chip">no slot</span><span class="chip">no load</span></div>
+              </div>
+            </div>
+            <div class="stage">
+              <div class="step"><span class="num">2</span><div><b>Legal check</b><span>Flag compliance issues</span></div></div>
+              <div class="link"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 8h12M10 4l4 4-4 4"/></svg></div>
+              <div class="adapter">
+                <div class="top"><span class="nm">legal</span><span class="chip ok"><span class="dot"></span>compatible</span></div>
+                <div class="repo">zjudai/flowertune-general-nlp-lora-llama-3.1-8b-instruct</div>
+                <div class="tags"><span class="chip">r32</span><span class="chip">general NLP</span></div>
+                <div class="caution"><svg class="ico" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5 15 14H1z" opacity=".25"/><path d="M7.3 6h1.4v4.2H7.3zM7.3 11.2h1.4v1.4H7.3z"/></svg>Not domain-specialised — general instruction-following LoRA used for legal text.</div>
+              </div>
+            </div>
+            <div class="stage">
+              <div class="step"><span class="num">3</span><div><b>Clinical facts</b><span>Verify medical claims</span></div></div>
+              <div class="link"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 8h12M10 4l4 4-4 4"/></svg></div>
+              <div class="adapter">
+                <div class="top"><span class="nm">medical</span><span class="chip ok"><span class="dot"></span>compatible</span></div>
+                <div class="repo">zjudai/flowertune-medical-lora-llama-3.1-8b-instruct</div>
+                <div class="tags"><span class="chip">r32</span><span class="chip">medical</span><span class="chip">clinical</span><span class="chip cool">MedQA 0.61 · self-reported</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="gpu">
+            <div class="gpu-h"><b style="font:500 16px var(--serif)">GPU slots on vllm-a100</b><span class="faint" style="font-size:12px">max_loras = 4 · LRU eviction</span></div>
+            <div class="slots">
+              <div class="slot new"><span class="sl">Slot 1 · will load</span><b>medical</b>r32</div>
+              <div class="slot new"><span class="sl">Slot 2 · will load</span><b>legal</b>r32</div>
+              <div class="slot res"><span class="sl">Slot 3 · resident</span><b>finance</b>from earlier pool</div>
+              <div class="slot free">free</div>
+            </div>
+            <div class="budget">
+              <div class="gpu-h" style="margin-bottom:6px"><span style="font-size:13px;font-weight:600">Rank budget</span><span class="mono faint">96 / 256 (4 × max_lora_rank 64)</span></div>
+              <div class="bar"><i style="width:12.5%;background:var(--warm)"></i><i style="width:12.5%;background:color-mix(in srgb,var(--warm) 65%,var(--surface))"></i><i style="width:12.5%;background:var(--cool)"></i></div>
+              <div class="legend"><span style="--c:var(--warm)">medical 32</span><span style="--c:color-mix(in srgb,var(--warm) 65%,var(--surface))">legal 32</span><span style="--c:var(--cool)">finance 32 (resident)</span><span style="--c:var(--paper-2)">free 160</span></div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- right -->
+      <aside class="panel">
+        <div class="panel-h"><h3>Server</h3><span class="chip line">profile</span></div>
+        <div class="panel-b">
+          <div class="server-status"><span class="pulse"></span>vllm-a100 · controller reachable</div>
+          <dl class="kv">
+            <dt>Base model</dt><dd>Llama-3.1-8B-Instruct</dd>
+            <dt>vLLM</dt><dd>0.28.0 · runtime LoRA on</dd>
+            <dt>max_loras</dt><dd class="mono">4</dd>
+            <dt>max_lora_rank</dt><dd class="mono">64</dd>
+            <dt>Controller</dt><dd class="mono">:8001 lora_controller</dd>
+          </dl>
+          <div class="subhead"><span>Pool compatibility</span><span style="color:var(--ok)">3 / 3 pass</span></div>
+          <ul class="checks">
+            <li><span class="st ok">✓</span><div>All adapters target Llama-3.1-8B-Instruct</div></li>
+            <li><span class="st ok">✓</span><div>Max rank 32 ≤ 64</div></li>
+            <li><span class="st ok">✓</span><div>2 LoRAs + 1 resident fit 4 slots<small>No eviction needed</small></div></li>
+            <li><span class="st ok">✓</span><div>All weights safetensors, revisions pinned</div></li>
+            <li><span class="st warn">!</span><div>Step 2 uses a general adapter<small>Consider a legal-specific LoRA if one is published</small></div></li>
+          </ul>
+          <div class="subhead"><span>Est. load time</span><span class="mono">~1.6 s</span></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="actionbar">
+      <div class="summary"><b>3 steps</b> · 2 LoRAs · 1 passthrough · fits 2 of 4 slots</div>
+      <span class="btn">Save pool</span>
+      <span class="btn ghost">Export pool.yaml</span>
+      <span class="btn primary">Load via lora_controller
+        <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 2v9M4 7l4 4 4-4M3 14h10"/></svg></span>
+    </div>
+  </div>
+</div></section>
+
+<!-- Screen 2 -->
+<section class="screen"><div class="wrap">
+  <div class="screen-label">Screen 2 — Adapter detail (drawer)</div>
+  <div class="frame drawer-wrap">
+    <div class="stage-bg" aria-hidden="true">
+      <div><div class="ghost-block"></div><div class="ghost-block"></div><div class="ghost-block"></div></div>
+      <div><div class="ghost-block" style="height:90px"></div><div class="ghost-block tall"></div></div>
+    </div>
+    <div class="scrim"></div>
+    <aside class="drawer">
+      <div class="drawer-h">
+        <div style="min-width:0">
+          <span class="eyebrow">Adapter · suggested for step 3</span>
+          <h2>medical</h2>
+          <div class="mono faint break" style="margin-top:4px">zjudai/flowertune-medical-lora-llama-3.1-8b-instruct</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><span class="chip ok"><span class="dot"></span>Compatible · vllm-a100</span><span class="chip">medical</span><span class="chip">clinical</span></div>
+        </div>
+        <span class="x">✕</span>
+      </div>
+      <div class="drawer-b">
+        <div class="capcard">
+          <span class="eyebrow" style="color:var(--warm-ink)">Capability card</span>
+          <p class="summary">Answers clinical and medical questions (PubMedQA / MedMCQA / MedQA-trained).</p>
+          <div class="uw">
+            <div><h4 style="color:var(--ok)">✓ Use when</h4><ul><li>Checking clinical facts in a summary</li><li>Multiple-choice or yes/no medical questions</li><li>Explaining a diagnosis or drug interaction</li></ul></div>
+            <div><h4 style="color:var(--bad)">✕ Avoid when</h4><ul><li>Giving patient-specific treatment advice</li><li>Long-form summarisation (use base model)</li><li>Non-English clinical notes</li></ul></div>
+          </div>
+          <div class="example">
+            <div class="box"><span class="eyebrow">Example input</span>“Is metformin contraindicated with eGFR 25 mL/min?”</div>
+            <div class="arr">→</div>
+            <div class="box"><span class="eyebrow">Expected output format</span><span class="mono">answer: yes|no|maybe</span><br><span class="mono">rationale: 1–3 sentences</span></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-h"><h3>Technical</h3><span class="eyebrow">from adapter_config.json</span></div>
+          <dl class="kv">
+            <dt>HF repo</dt><dd class="mono">zjudai/flowertune-medical-lora-llama-3.1-8b-instruct</dd>
+            <dt>Revision</dt><dd class="mono">pinned · 7c1e9a4f2b</dd>
+            <dt>Base model</dt><dd>meta-llama/Llama-3.1-8B-Instruct</dd>
+            <dt>peft_type</dt><dd class="mono">LORA</dd>
+            <dt>r / lora_alpha</dt><dd class="mono">32 / 64</dd>
+            <dt>target_modules</dt><dd class="mono">q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj</dd>
+            <dt>Size</dt><dd>168 MiB</dd>
+            <dt>Format</dt><dd><span class="chip ok">safetensors ✓</span></dd>
+            <dt>License</dt><dd>Apache-2.0</dd>
+          </dl>
+        </div>
+
+        <div>
+          <div class="section-h"><h3>Evaluations</h3><span class="chip amber">self-reported by uploader</span></div>
+          <div class="evals">
+            <div class="eval"><b>0.61</b><span>MedQA acc</span></div>
+            <div class="eval"><b>0.70</b><span>PubMedQA acc</span></div>
+            <div class="eval"><b>0.55</b><span>MedMCQA acc</span></div>
+          </div>
+          <p class="faint" style="font-size:12px;margin-top:8px">Not verified by LoRA House. Placeholder values.</p>
+        </div>
+
+        <div>
+          <div class="section-h"><h3>Compatibility</h3><span class="eyebrow">vllm-a100</span></div>
+          <div class="verdict">
+            <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="currentColor"/><path d="m8 14 4 4 8-8" stroke="#fff" stroke-width="2.4" fill="none"/></svg>
+            <div><b>Loads on vllm-a100</b><div style="font-size:12px">Base model matches · r32 ≤ 64 · 168 MiB adapter-only weights</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="drawer-f">
+        <span class="btn primary">Add to step 3 · clinical facts</span>
+        <span class="btn">Open on Hugging Face ↗</span>
+        <a class="unlist">Unlist from LoRA House (HF repo untouched)</a>
+      </div>
+    </aside>
+  </div>
+</div></section>
+
+<!-- Screen 3 -->
+<section class="screen"><div class="wrap">
+  <div class="screen-label">Screen 3 — Pool loaded / status</div>
+  <div class="frame">
+    <div class="status-hero">
+      <div class="big-check"><svg width="22" height="22" viewBox="0 0 22 22"><path d="m5 11 4 4 8-8" stroke="currentColor" stroke-width="2.6" fill="none"/></svg></div>
+      <div style="min-width:0;flex:1">
+        <span class="eyebrow">Pool loaded · 1.60 s total</span>
+        <h2>clinical-legal-review is live on vllm-a100</h2>
+      </div>
+      <span class="btn sm">Unload pool</span>
+      <span class="btn sm">Back to workbench</span>
+    </div>
+    <div class="status-grid">
+      <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+        <div class="panel">
+          <div class="panel-h"><h3>GPU slots</h3><span class="mono faint">3 / 4 used</span></div>
+          <div class="panel-b">
+            <div class="tiles">
+              <div class="tile on"><span class="sl">Slot 1</span><b>medical</b>
+                <div class="row"><span>loaded</span><span>14:02:07</span></div><div class="row"><span>uses</span><span>0</span></div><div class="row"><span>rank</span><span>32</span></div></div>
+              <div class="tile on"><span class="sl">Slot 2</span><b>legal</b>
+                <div class="row"><span>loaded</span><span>14:02:08</span></div><div class="row"><span>uses</span><span>0</span></div><div class="row"><span>rank</span><span>32</span></div></div>
+              <div class="tile on" style="border-color:var(--cool);background:linear-gradient(180deg,var(--cool-soft),var(--surface-2))"><span class="sl">Slot 3 · resident</span><b>finance</b>
+                <div class="row"><span>loaded</span><span>11:47:31</span></div><div class="row"><span>uses</span><span>42</span></div><div class="row"><span>rank</span><span>32</span></div></div>
+              <div class="tile free"><span class="sl">Slot 4</span><span style="font:500 17px var(--serif);margin-top:6px">free</span><span style="font-size:12px">r ≤ 64</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-h"><h3>Load timeline</h3><span class="eyebrow">via lora_controller :8001</span></div>
+          <div class="panel-b">
+            <ol class="timeline">
+              <li><span class="node">1</span><div class="what"><code>POST /registry/reload</code> · pool written to adapters.yaml<div class="tl-bar" style="width:4%"></div></div><span class="ms">38 ms</span></li>
+              <li><span class="node">2</span><div class="what">load <b>medical</b> · <code>POST /adapters/medical/load</code><div class="tl-bar" style="width:100%"></div></div><span class="ms">812 ms</span></li>
+              <li><span class="node">3</span><div class="what">load <b>legal</b> · <code>POST /adapters/legal/load</code><div class="tl-bar" style="width:97%"></div></div><span class="ms">790 ms</span></li>
+              <li><span class="node skip">–</span><div class="what"><b>summarizer</b> · passthrough, no load<div class="faint" style="font-size:12px">Served by the base model</div></div><span class="ms">0 ms</span></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+      <div class="panel agent-card">
+        <div class="panel-h"><h3>Use from agent</h3><span class="chip cool">scope: pools:read pools:load</span></div>
+        <div class="panel-b">
+          <p class="muted" style="margin-bottom:12px">Agents pull the same pool with a scoped API key. The pool resolves to pinned revisions, so the load is reproducible.</p>
+          <div class="tabs"><span class="on">MCP</span><span>REST</span><span>pool.yaml</span></div>
+          <span class="eyebrow" style="display:block;margin:4px 0 6px">MCP tool call</span>
+<pre><span class="c">// lora-house MCP server</span>
+{
+  <span class="k">"tool"</span>: <span class="s">"pull_pool"</span>,
+  <span class="k">"arguments"</span>: {
+    <span class="k">"pool"</span>: <span class="s">"rlab/clinical-legal-review"</span>,
+    <span class="k">"server_profile"</span>: <span class="s">"vllm-a100"</span>,
+    <span class="k">"load"</span>: true
+  }
+}</pre>
+          <span class="eyebrow" style="display:block;margin:16px 0 6px">REST</span>
+<pre>curl -X POST \
+  https://lorahouse.example/api/v1/pools/rlab/clinical-legal-review/load \
+  -H <span class="s">"Authorization: Bearer lh_sk_••••••••••••"</span> \
+  -H <span class="s">"Content-Type: application/json"</span> \
+  -d <span class="s">'{"server_profile": "vllm-a100"}'</span></pre>
+          <p class="faint" style="font-size:12px;margin-top:10px">Keys are managed under API keys. Revoke at any time.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<!-- Screen 4 -->
+<section class="screen"><div class="wrap">
+  <div class="screen-label">Screen 4 — Publish an adapter (wizard)</div>
+  <div class="frame">
+    <div class="wiz-h">
+      <span class="eyebrow">Publish to LoRA House</span>
+      <h2>Review before publishing</h2>
+      <div class="stepper">
+        <div class="stp done"><span class="n">✓</span><span class="lbl">Source</span></div><span class="stp-line"></span>
+        <div class="stp done"><span class="n">✓</span><span class="lbl">Capability card</span></div><span class="stp-line" style="background:var(--warm)"></span>
+        <div class="stp cur"><span class="n">3</span><span class="lbl">Review</span></div>
+      </div>
+    </div>
+    <div class="wiz-grid">
+      <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+        <div class="panel">
+          <div class="panel-h"><h3>Source</h3><span class="seg"><span class="on">Register HF repo</span><span>Upload files</span></span></div>
+          <div class="panel-b">
+            <div class="field">philschmid/code-llama-3-1-8b-text-to-sql-lora @ main → pinned 3f9d0b21ce</div>
+            <dl class="kv" style="margin-top:14px">
+              <dt>Name</dt><dd>sql</dd>
+              <dt>Base model</dt><dd>meta-llama/Llama-3.1-8B-Instruct</dd>
+              <dt>peft_type · r</dt><dd class="mono">LORA · 256 · alpha 128</dd>
+              <dt>target_modules</dt><dd class="mono">all-linear + modules_to_save: lm_head, embed_tokens</dd>
+              <dt>Weights</dt><dd>adapter_model.safetensors · 4.78 GiB</dd>
+              <dt>Tags</dt><dd><span class="chip">sql</span> <span class="chip">text-to-sql</span> <span class="chip">code</span></dd>
+            </dl>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-h"><h3>Capability card</h3><span class="eyebrow">as agents will see it</span></div>
+          <div class="panel-b">
+            <div class="capcard" style="padding:16px">
+              <span class="eyebrow" style="color:var(--warm-ink)">sql · r256</span>
+              <p class="summary" style="font-size:17px;margin:6px 0 12px">Translates natural-language questions into SQL given a table schema.</p>
+              <div class="uw">
+                <div><h4 style="color:var(--ok)">✓ Use when</h4><ul><li>Schema is provided in the prompt</li><li>Single-statement SELECT queries</li></ul></div>
+                <div><h4 style="color:var(--bad)">✕ Avoid when</h4><ul><li>DDL or migrations</li><li>No schema available</li></ul></div>
+              </div>
+            </div>
+            <div class="agent-view">
+              <span class="eyebrow" style="display:block;margin-bottom:6px">Machine view (MCP search_adapters result)</span>
+<pre>{ <span class="k">"name"</span>: <span class="s">"sql"</span>, <span class="k">"base_model"</span>: <span class="s">"Llama-3.1-8B-Instruct"</span>,
+  <span class="k">"r"</span>: 256, <span class="k">"use_when"</span>: [<span class="s">"schema in prompt"</span>, ...],
+  <span class="k">"output_format"</span>: <span class="s">"single SQL statement"</span>,
+  <span class="k">"evals"</span>: { <span class="k">"self_reported"</span>: true } }</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="align-self:start">
+        <div class="panel-h"><h3>Validation</h3><span class="chip bad"><span class="dot"></span>2 blocking</span></div>
+        <div class="panel-b">
+          <ul class="checks">
+            <li><span class="st ok">✓</span><div>peft_type = LORA</div></li>
+            <li><span class="st ok">✓</span><div>safetensors</div></li>
+            <li><span class="st ok">✓</span><div>Base model resolves on the Hub<small>meta-llama/Llama-3.1-8B-Instruct</small></div></li>
+            <li><span class="st ok">✓</span><div>License declared<small>llama3.1</small></div></li>
+            <li><span class="st ok">✓</span><div>Capability card complete</div></li>
+            <li><span class="st no">✕</span><div><b>rank 256 exceeds max_lora_rank 64 on your servers</b><small>vllm-a100 and 1 other profile</small></div></li>
+            <li><span class="st no">✕</span><div><b>weights bundle dense lm_head (4.78 GiB vs ~300 MiB expected) — vLLM will reject</b><small>modules_to_save includes lm_head, embed_tokens</small></div></li>
+          </ul>
+          <div class="fail-box">
+            <b>Publishing is blocked.</b> Fix the two issues, push a new revision to Hugging Face, then re-run checks.
+            <ul>
+              <li>Retrain or re-save with <span class="mono">r ≤ 64</span>.</li>
+              <li>Remove <span class="mono">lm_head</span> and <span class="mono">embed_tokens</span> from <span class="mono">modules_to_save</span> so only LoRA deltas ship.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="actionbar">
+          <span class="btn ghost">← Back</span>
+          <span class="btn" style="margin-left:auto">Re-run checks</span>
+          <span class="btn" aria-disabled="true">Publish</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<div class="footer">LoRA House · design option C · static mockup, no scripts</div>
+</body>
+</html>

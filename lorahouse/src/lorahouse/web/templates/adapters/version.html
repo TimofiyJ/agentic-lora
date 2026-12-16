@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ v.ref }}{% endblock %}
+{% block main %}
+<div class="top">
+  <div class="crumbs"><a href="/adapters">catalog</a> / <a href="/a/{{ a.namespace }}/{{ a.name }}">{{ a.namespace }}/{{ a.name }}</a> / <b>@{{ v.version }}</b></div>
+  <div class="topr">{{ m.status_badge(v.status) }}</div>
+</div>
+<div class="head">
+  <div>
+    <h2>{{ a.name }}@{{ v.version }}</h2>
+    <div class="repo">{{ v.hf_repo_id }}{% if v.hf_subfolder %}/{{ v.hf_subfolder }}{% endif %}</div>
+    <div class="badges">
+      {% if v.peft_type %}<span class="bd acc">{{ v.peft_type }}</span>{% endif %}
+      {% if v.r is not none %}<span class="bd">r{{ v.r }}{% if v.lora_alpha %} · α{{ v.lora_alpha|int }}{% endif %}</span>{% endif %}
+      {% if v.dtype %}<span class="bd">{{ v.dtype }}</span>{% endif %}
+      <span class="bd">{{ v.ingest_source }}</span>
+      {% if v.use_dora %}<span class="bd bad">DoRA</span>{% endif %}
+      {% if v.has_non_lora_tensors %}<span class="bd bad">non-LoRA tensors</span>{% endif %}
+    </div>
+  </div>
+  <div class="actions"><div class="row"><a class="btn" href="/a/{{ a.namespace }}/{{ a.name }}">← Adapter</a></div></div>
+</div>
+
+<div class="mb">{% include "adapters/_ci.html" %}</div>
+
+<dl class="kv">
+  {{ m.kv("pinned revision", v.hf_revision or "— (unresolved)", "sha") }}
+  {{ m.kv("base_model_name_or_path", v.base_model_name_or_path or "—") }}
+  {{ m.kv("base revision", v.base_revision or "—") }}
+  {{ m.kv("target_modules", (v.target_modules or [])|join(", ") or "—") }}
+  {{ m.kv("bias / modules_to_save", (v.bias or "none") ~ " / " ~ ((v.modules_to_save or [])|join(", ") or "none")) }}
+  {{ m.kv("rslora / dora", ("yes" if v.use_rslora else "no") ~ " / " ~ ("yes" if v.use_dora else "no")) }}
+  {{ m.kv("size · tensors", (v.size_bytes|human_bytes) ~ " · " ~ (v.tensor_count or "—")) }}
+  {{ m.kv("safetensors sha256", v.safetensors_sha256 or "—", "sha") }}
+  {{ m.kv("rank/alpha patterns", ("rank_pattern " if v.rank_pattern_present else "") ~ ("alpha_pattern" if v.alpha_pattern_present else "") or "none") }}
+</dl>
+
+<div class="g2">
+  <div class="stack">
+    <div class="card" id="evals">
+      <h3>Evaluations {{ m.self_reported("self-reported · not re-run") }}</h3>
+      {% if v.evals %}
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th style="padding-left:0">Benchmark</th><th>Metric</th><th>Value</th><th>Base</th><th>Δ</th><th>n</th>{% if manager %}<th></th>{% endif %}</tr></thead>
+        <tbody>{% for e in v.evals %}
+          <tr><td class="mono" style="padding-left:0">{{ e.dataset }}{% if e.dataset_split %} ({{ e.dataset_split }}){% endif %}{% if e.is_primary %} <span class="tag">primary</span>{% endif %}
+            {% if e.evidence_url %}<a class="lnk sub" href="{{ e.evidence_url }}" rel="noopener nofollow" target="_blank">evidence ↗</a>{% endif %}</td>
+          <td class="mono t2">{{ e.metric }}{% if not e.higher_is_better %} ↓{% endif %}</td><td class="mono">{{ e.value|num(3) }}</td>
+          <td class="mono t2">{{ e.base_value|num(3) }}</td><td class="mono">{{ e.delta_vs_base|signed(3) }}</td><td class="mono muted">{{ e.n_samples or "—" }}</td>
+          {% if manager %}<td><form method="post" action="/evals/{{ e.id }}/delete" class="inline">{{ m.csrf_input() }}<input type="hidden" name="next" value="/a/{{ a.namespace }}/{{ a.name }}/v/{{ v.version }}"><button class="btn sm dz" type="submit">Delete</button></form></td>{% endif %}</tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% else %}<p class="muted" style="font-size:12px;margin:0 0 8px">No evals reported for this version.</p>{% endif %}
+
+      {% if manager and v.status == "valid" and pending %}
+      <form method="post" action="/a/{{ a.namespace }}/{{ a.name }}/v/{{ v.version }}/evals/pending" class="loadrow">
+        {{ m.csrf_input() }}
+        <span class="mono muted" style="font-size:11px">{{ pending|length }} eval row(s) entered at registration: {% for e in pending %}{{ e.dataset }} {{ e.metric }}={{ e.value }}{{ ", " if not loop.last }}{% endfor %}</span>
+        <button class="btn pri sm" type="submit">Attach as self-reported</button>
+      </form>
+      {% elif manager and pending %}<p class="muted" style="font-size:12px">{{ pending|length }} eval row(s) from registration will be attachable once this version is valid.</p>{% endif %}
+
+      {% if manager and v.status == "valid" %}
+      <details style="margin-top:10px">
+        <summary class="chip add">+ add eval</summary>
+        <form method="post" action="/a/{{ a.namespace }}/{{ a.name }}/v/{{ v.version }}/evals" class="form" style="margin-top:10px">
+          {{ m.csrf_input() }}<input type="hidden" name="task" value="{{ a.task }}">
+          <div class="f"><label for="ev-ds">dataset <i>*</i></label><input id="ev-ds" class="in" name="dataset" required maxlength="128" placeholder="spider"></div>
+          <div class="f"><label for="ev-split">split</label><input id="ev-split" class="in" name="dataset_split" maxlength="32" placeholder="dev"></div>
+          <div class="f"><label for="ev-metric">metric <i>*</i></label><input id="ev-metric" class="in" name="metric" required maxlength="64" placeholder="exact_match"></div>
+          <div class="f"><label for="ev-val">value <i>*</i> <span class="hint">within [min, max]</span></label><input id="ev-val" class="in" name="value" required inputmode="decimal" placeholder="0.61"></div>
+          <div class="f"><label for="ev-base">base model value</label><input id="ev-base" class="in" name="base_value" inputmode="decimal" placeholder="0.49"></div>
+          <div class="f"><label for="ev-n">n samples</label><input id="ev-n" class="in" type="number" min="1" name="n_samples"></div>
+          <div class="f"><label for="ev-min">value_min</label><input id="ev-min" class="in" name="value_min" value="0"></div>
+          <div class="f"><label for="ev-max">value_max</label><input id="ev-max" class="in" name="value_max" value="1"></div>
+          <div class="f"><label for="ev-h">harness</label><input id="ev-h" class="in" name="harness" maxlength="64" placeholder="lm-eval 0.4"></div>
+          <div class="f"><label for="ev-url">evidence URL <span class="hint">https only</span></label><input id="ev-url" class="in" name="evidence_url" type="url" placeholder="https://…"></div>
+          <div class="f full checks">
+            <label><input type="radio" name="hib" value="higher" checked> higher is better</label>
+            <label><input type="radio" name="hib" value="lower"> lower is better</label>
+            <label><input type="checkbox" name="is_primary" value="1"> primary (shown in search)</label>
+          </div>
+          <div class="f full row l"><button class="btn pri" type="submit">Add self-reported eval</button></div>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+    {% if v.release_notes %}
+    <div class="card utbox"><h3>Release notes {{ m.untrusted() }}</h3><p class="t2" style="white-space:pre-wrap;margin:0">{{ v.release_notes }}</p></div>
+    {% endif %}
+  </div>
+  <div class="stack">
+    {% if v.download %}
+    <div class="card">
+      <h3>Download <em class="mono t2">pinned revision</em></h3>
+      <pre class="wrap">{{ v.download.snippet }}</pre>
+      <ul class="chk" style="margin-top:8px">{% for f in v.download.files %}<li><span class="i">↓</span><span class="mono" style="font-size:12px;overflow-wrap:anywhere">{{ f.path }}</span><span class="v">{{ f.size|human_bytes if f.size else "" }} {{ f.sha256|short_sha(12) if f.sha256 else "" }}</span></li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    <div class="card">
+      <h3>adapter_config.json</h3>
+      {% if v.config_json %}<pre>{{ v.config_json|json_hl }}</pre>{% else %}<p class="muted" style="font-size:12px;margin:0">Not extracted yet.</p>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

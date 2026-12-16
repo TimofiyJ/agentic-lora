@@ -162,6 +162,47 @@ Same quality-benchmark methodology (`benchmarks/quality_tasks.json` domains, `qu
 
 ---
 
+### R5 — Knowledge Injection: Doc-to-LoRA vs PRAG vs RAG on an Unseen Fictional Corpus
+**Date:** 2026-11-02 · **Hardware:** RTX 4080 SUPER 32 GB (Vast.ai) · **Base model:** Qwen3-4B-Instruct-2507 for every condition
+
+**Why Qwen3-4B, not Qwen2.5-7B:** Doc-to-LoRA (Charakorn et al. 2026) needs a meta-trained hypernetwork per base model; Sakana only released checkpoints for Gemma-2-2B, Mistral-7B and Qwen3-4B (`SakanaAI/doc-to-lora/qwen_4b_d2l/checkpoint-20000`). Training one for Qwen2.5-7B (~100K steps on 8 GPUs in the paper) was out of scope.
+
+**Corpus (`benchmarks/knowledge/`):** 30 hand-written fictional documents (Republic of Vallmora; 5 domains × 6: drugs, statutes, companies, materials, geography/history), ~550 words each, 150 paragraph passages, cross-linked entities. 180 single-hop + 40 two-document QA; `build_corpus.py` verifies every answer string occurs in its gold documents. Closed-book filter: Qwen3-4B answered 3/220 correctly (generic legal deadlines: 15/45 days, 72 h) → excluded (`contaminated_ids.json`), 217 remain, closed-book Contains = 0.000.
+
+**Methods (all greedy, repetition penalty 1.15 = controller default, PRAG's answer prompt):**
+- *RAG:* BM25 top-3 passages in context.
+- *PRAG:* official recipe (oneal2000/PRAG): 1 rewrite + 3 QA per passage by Qwen3-4B, LoRA r=2/α=32 on gate/up/down, lr 3e-4, 1 epoch, bs 1; BM25 top-3 → rank-concat merge (= `add_weighted_adapter(..., "cat")`) → hot-load into vLLM. 3 seeds.
+- *D2L:* official checkpoint, per-document LoRA (down_proj, rank 16 = 1 chunk + learned bias block), exported to PEFT (`src/doc_knowledge/d2l_export.py`); BM25 top-3 passages → unique docs (2.2 on average) → rank-concat merge keeping the bias block once (as D2L's multi-chunk composition).
+- *Ours + D2L:* the 30 D2L adapters registered in the controller (`adapters_docs_d2l.yaml`, description = title + entities), planner/executor/continuous scheduler unchanged (k=4 LRU, prefetch on), step temperature 0.
+
+| Method | Contains [95% CI] | EM | F1 | Single | Multi | p50 lat. (s) | median answer words |
+|---|---|---|---|---|---|---|---|
+| Closed-book | 0.000 | 0.000 | 0.040 | 0.000 | 0.000 | 0.16 | – |
+| Standard RAG | **0.889** [0.848, 0.931] | **0.719** | **0.845** | 0.972 | 0.525 | 0.17 | 5 |
+| PRAG (official, 3 seeds) | 0.032 ±0.008 [0.014, 0.052] | 0.026 | 0.160 | 0.038 | 0.008 | 0.36 | 6 |
+| D2L (BM25 + merge) | 0.207 [0.157, 0.263] | 0.180 | 0.330 | 0.226 | 0.125 | 0.32 | 5 |
+| Ours + D2L | 0.290 [0.230, 0.350] | 0.009 | 0.126 | 0.299 | 0.250 | 2.82 | 23 |
+| *PRAG 10 epochs (sensitivity, seed 0)* | 0.194 [0.143, 0.249] | 0.046 | 0.125 | 0.220 | 0.075 | 1.63 | 29 |
+
+Paired bootstrap on Contains, Ours+D2L vs: D2L p=0.015, PRAG p<0.001, RAG p<0.001, PRAG-10ep p=0.015. Result files `benchmarks/results/knowledge_*_20261102*.json`; table generator `scripts/knowledge/report.py`.
+
+**Offline cost:** D2L 0.17 s/document (one hypernetwork forward), 13.5 MB/doc. PRAG 5.6 s/passage (4.6 s augmentation + 1.0 s training) ≈ 28 s/document, 10.2 MB/passage (fp32).
+
+**Verification (not bugs):**
+- D2L export parity: exported PEFT adapter vs D2L's own `internalize()` path — same argmax on 10/10 prompts, logit cosine ≥ 0.9997. Oracle-document D2L (gold doc internalized, HF): 0.486 Contains on single-hop vs RAG 0.972 → ~50% of in-context (paper: ~82% on SQuAD with Gemma-2B and a softer metric).
+- PRAG serving parity: HF+PEFT and vLLM produce identical answers for the same adapter. With the official 1 epoch (5 steps/passage) loss goes 3.57→2.56 and the LoRA does not recall even its own training QA; 10 epochs → loss 0.02, training QA recalled.
+
+**Findings:**
+1. **On genuinely unseen knowledge, in-context RAG dominates** (0.889). Parametric methods are lossy: D2L errors are near-misses ("Corra Seddow" for Imra Seddick, "Lunjevski" for Lunsk), so EM collapses while Contains survives.
+2. **PRAG as published is undertrained for new facts.** Its benchmarks (2Wiki/HotpotQA/PopQA/CWQ) are Wikipedia facts the model partly knows; 1 epoch reinforces rather than writes knowledge. 10 epochs ×6 Contains (0.032→0.194) but still ≪ RAG.
+3. **D2L ≫ PRAG at equal retrieval** (0.207 vs 0.032; 160× cheaper to parameterize).
+4. **Orchestration helps D2L on Contains** (0.290 vs 0.207, multi-hop 0.250 vs 0.125): one adapter per step avoids merging 2–3 documents (D2L's paper reports interference from unrelated internalized content). **But the planner rewrites step prompts and drops the short-answer instruction** → median 23 vs 5 answer words, EM 0.009/F1 0.126 vs 0.180/0.330. The Contains gain is partly a verbosity effect; an answer-extraction final step (or LLM judge) is needed before claiming it.
+5. **Routing:** single-hop gold adapter chosen 152/176 (86%); correctly routed D2L recall 0.349 (vs 0.486 when queried directly — prompt rewriting costs ~14 pts). Multi-hop: only 15/40 plans include both gold docs — the planner usually jumps to the document that names the answer entity and skips the bridge. 1/217 planner JSON parse failure (HTTP 500, scored 0).
+
+**Infra notes:** the 32 GB container disk filled during PRAG training (HF `xet` chunk cache = 9.1 GB duplicate of downloads; deleted). One truncated adapter (2.8 MB vs 10.6 MB) was detected by size check and retrained. vLLM 0.8.5 (D2L's pinned env) handles runtime LoRA loading with `--max-lora-rank 128`.
+
+---
+
 ## Experiments
 
 ### E1 — Doc-to-LoRA: Training Purpose-Built Adapters from Document Corpora

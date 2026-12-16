@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ error.status_code }} {{ error.code }}{% endblock %}
+{% block main %}
+<div class="top"><div class="crumbs">error / <b>{{ error.status_code }}</b></div></div>
+<div class="errbox" role="alert">
+  <b>{{ error.code }}</b> · {{ error.message }}
+  {% if error.details %}<pre class="wrap" style="margin-top:10px">{{ error.details|json_hl }}</pre>{% endif %}
+</div>
+<div class="row l">
+  <a class="btn" href="javascript:history.back()">← Back</a>
+  <a class="btn ghost" href="/adapters">Catalog</a>
+  {% if error.status_code in (401, 403) and not user %}<a class="btn pri" href="/login?next={{ pg.request.url.path|urlencode }}">Sign in</a>{% endif %}
+</div>
+{% endblock %}
