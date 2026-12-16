@@ -111,6 +111,8 @@ def app(settings: Settings, engine: Engine, db_session: Session) -> FastAPI:
     application = create_app(settings, engine=engine)
 
     def _session() -> Iterator[Session]:
+        # Test setup counts as committed data, so a failing request cannot roll it back.
+        db_session.commit()
         try:
             yield db_session
             db_session.commit()

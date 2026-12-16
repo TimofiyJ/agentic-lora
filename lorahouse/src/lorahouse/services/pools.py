@@ -27,7 +27,7 @@ from lorahouse.models import (
 )
 from lorahouse.models.enums import AdapterStatus, PoolStatus, VersionStatus, Visibility
 from lorahouse.schemas.adapters import CardSummaryOut
-from lorahouse.schemas.common import Notice
+from lorahouse.schemas.common import NAMESPACE_FRAGMENT, Notice
 from lorahouse.schemas.compat import CompatSummary
 from lorahouse.schemas.pools import (
     ControllerEntry,
@@ -48,7 +48,7 @@ OWNER_TAG = "lorahouse"
 CURATED_NAMESPACE = "curated"
 DESCRIPTION_LIMIT = 600
 SAFETENSORS_FILE = "adapter_model.safetensors"
-_REF_RE = re.compile(r"^(?P<ns>[a-z0-9][a-z0-9-]*)/(?P<name>[a-z0-9][a-z0-9-]*)(?:@(?P<ver>[0-9]+|latest))?$")
+_REF_RE = re.compile(rf"^(?P<ns>{NAMESPACE_FRAGMENT})/(?P<name>[a-z0-9][a-z0-9-]*)(?:@(?P<ver>[0-9]+|latest))?$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]+")
 
 
@@ -575,6 +575,23 @@ def controller_tags(adapter: Adapter) -> list[str]:
     return seen
 
 
+def controller_template(card_template: str | None) -> str:
+    """Translate a card ``prompt_template`` into the controller's placeholder syntax.
+
+    Cards use ``{input}`` (spec §5.3); the controller's ``/infer`` substitutes
+    ``{prompt}`` and ``{system_prompt}`` and rejects templates without ``{prompt}``.
+
+    Args:
+        card_template: The card template, or None.
+
+    Returns:
+        The controller template, or "" when the card has none.
+    """
+    if not card_template:
+        return ""
+    return card_template.replace("{input}", "{prompt}")
+
+
 def controller_entry(resolved: ResolvedMember, base_model: str) -> ControllerEntry:
     """Render the controller ``AdapterMeta`` written for one member (spec §10.3).
 
@@ -599,7 +616,7 @@ def controller_entry(resolved: ResolvedMember, base_model: str) -> ControllerEnt
         base_model=base_model,
         tags=controller_tags(adapter),
         system_prompt=adapter.card_system_prompt or "",
-        prompt_template=adapter.card_prompt_template or "",
+        prompt_template=controller_template(adapter.card_prompt_template),
         sha256=version.safetensors_sha256,
     )
 

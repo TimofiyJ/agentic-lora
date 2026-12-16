@@ -19,6 +19,11 @@ def sha40(seed: str) -> str:
     return hashlib.sha1(seed.encode()).hexdigest()
 
 
+def weights_bytes(subfolder: str | None, revision: str | None) -> bytes:
+    """Fake safetensors content served by the stubbed ``hf_hub_download`` for one pinned source."""
+    return f"{subfolder}@{revision}".encode()
+
+
 def make_adapter(
     session: Session,
     owner: User,
@@ -54,20 +59,21 @@ def make_adapter(
     session.flush()
     rows = []
     for v in range(1, versions + 1):
+        revision, subfolder = sha40(f"{namespace}/{name}@{v}"), f"qwen2.5-7b/{name.replace('-', '_')}"
         row = AdapterVersion(
             adapter_id=adapter.id,
             version=v,
             status=VersionStatus.valid,
             ingest_source=IngestSource.register,
             hf_repo_id=repo,
-            hf_revision=sha40(f"{namespace}/{name}@{v}"),
-            hf_subfolder=f"qwen2.5-7b/{name.replace('-', '_')}",
+            hf_revision=revision,
+            hf_subfolder=subfolder,
             peft_type="LORA",
             r=rank,
             lora_alpha=rank * 2,
             target_modules=MODULES,
             base_model_name_or_path=base_model,
-            safetensors_sha256=hashlib.sha256(f"{name}{v}".encode()).hexdigest(),
+            safetensors_sha256=hashlib.sha256(weights_bytes(subfolder, revision)).hexdigest(),
             size_bytes=1000,
             tensor_count=10,
             dtype=Dtype.BF16,

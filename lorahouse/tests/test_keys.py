@@ -1,5 +1,6 @@
 """API key creation, verification, and the /v1/api-keys + /v1/me endpoints."""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -9,27 +10,25 @@ from lorahouse.auth.keys import (
     KEY_PATTERN,
     authenticate_key,
     create_api_key,
-    generate_key,
     hash_secret,
-    parse_key,
 )
 from lorahouse.models import ApiKey, AuditLog
 from lorahouse.models.enums import Role
 from tests.helpers import TEST_PEPPER, assert_envelope, bearer
 
 
-def test_generated_key_format() -> None:
-    full, prefix, secret = generate_key()
+def test_created_key_format_and_peppered_hash(client, login_as, db_session) -> None:
+    csrf = login_as("fmt")
+    body = client.post("/v1/api-keys", json={"name": "k", "scopes": ["read"]}, headers=csrf).json()
+    full = body["key"]
     assert KEY_PATTERN.match(full)
-    assert full == f"lh_{prefix}_{secret}"
-    assert len(prefix) == 8 and len(secret) == 43
-    assert parse_key(full) == (prefix, secret)
-    assert parse_key("lh_short_x") is None
-
-
-def test_hash_is_peppered() -> None:
-    assert hash_secret("abc", TEST_PEPPER) != hash_secret("abc", "q" * 40)
-    assert len(hash_secret("abc", TEST_PEPPER)) == 32
+    _, prefix, secret = full.split("_", 2)
+    assert prefix == body["prefix"] and len(prefix) == 8 and len(secret) == 43
+    row = db_session.get(ApiKey, uuid.UUID(body["id"]))
+    assert len(row.key_hash) == 32 and secret.encode() not in row.key_hash
+    assert row.key_hash != hash_secret(secret, "q" * 40)
+    assert_envelope(client.get("/v1/me", headers=bearer(f"lh_{prefix}_{'x' * 43}")), 401, "unauthenticated")
+    assert_envelope(client.get("/v1/me", headers=bearer("lh_short_x")), 401, "unauthenticated")
 
 
 def test_create_and_verify(db_session, make_user) -> None:
@@ -67,9 +66,12 @@ def test_last_used_throttled(db_session, make_user, make_api_key) -> None:
 
 
 @pytest.mark.parametrize("scopes,days", [([], 90), (["admin"], 90), (["read"], 0), (["read"], 366)])
-def test_create_rejects_bad_input(db_session, make_user, scopes, days) -> None:
-    with pytest.raises(ValueError):
-        create_api_key(db_session, make_user(), name="k", scopes=scopes, pepper=TEST_PEPPER, expires_in_days=days)
+def test_create_rejects_bad_input(client, login_as, scopes, days) -> None:
+    csrf = login_as()
+    resp = client.post("/v1/api-keys", json={"name": "k", "scopes": scopes, "expires_in_days": days}, headers=csrf)
+    assert resp.status_code in (400, 422), resp.text
+    assert_envelope(resp, resp.status_code)
+    assert client.get("/v1/api-keys").json() == []
 
 
 def test_key_crud_via_session(client, login_as, db_session) -> None:
@@ -126,8 +128,6 @@ def test_cannot_revoke_foreign_key(client, login_as, make_user, make_api_key, db
 
 
 def test_foreign_profile_ids_rejected(client, login_as) -> None:
-    import uuid
-
     csrf = login_as()
     resp = client.post(
         "/v1/api-keys", json={"name": "runner", "scopes": ["pull"], "profile_ids": [str(uuid.uuid4())]}, headers=csrf

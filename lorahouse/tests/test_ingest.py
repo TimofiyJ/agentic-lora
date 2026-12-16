@@ -1,12 +1,20 @@
 """Register flow end to end: HTTP API → job queue → ``ingest_register`` handler → stored report (HF faked at HTTP)."""
 
+import re
+
 import pytest
 from sqlalchemy import select
 
 from lorahouse.models import Adapter, AuditLog, Job
 from lorahouse.models.enums import Role
 from tests.fixtures.adapters.support import *  # noqa: F403
-from tests.fixtures.adapters.support import LLAMA, fixture_files, listing, run_jobs, versions_of
+from tests.fixtures.adapters.support import (
+    LLAMA,
+    fixture_files,
+    listing,
+    run_jobs,
+    versions_of,
+)
 from tests.helpers import assert_envelope
 
 
@@ -101,9 +109,11 @@ def test_bundled_lm_head_reads_only_the_header(client, db_session, hub, publishe
     detail = client.get(f"/v1/adapters/{pub.user.hf_username}/qwen25-sql/versions/1", headers=pub.headers).json()
     finding = next(f for f in detail["validation_report"] if f["code"] == "non_lora_tensors")
     assert "base_model.model.lm_head.weight" in finding["details"]["tensors"]
-    assert finding["details"]["non_lora_bytes"] > 2 * 1024**3 > finding["details"]["lora_bytes"] > 300 * 1024**2
+    assert finding["details"]["non_lora_bytes"] == 2 * 128256 * 4096 * 2
+    assert 300 * 1024**2 < finding["details"]["lora_bytes"] < finding["details"]["non_lora_bytes"]
     assert detail["has_non_lora_tensors"] is True and detail["r"] == 256 and detail["size_bytes"] > 2 * 1024**3
-    served = sum(int(p.split("-")[1].rstrip("]")) for p in hub.paths() if "safetensors [bytes=" in p)
+    ranges = [re.search(r"safetensors \[bytes=(\d+)-(\d+)\]$", p) for p in hub.paths()]
+    served = sum(int(m[2]) - int(m[1]) + 1 for m in ranges if m)
     assert served < 64 * 1024
 
 

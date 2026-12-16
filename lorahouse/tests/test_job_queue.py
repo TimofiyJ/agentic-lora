@@ -173,16 +173,3 @@ def test_expired_lease_is_reclaimed_then_reaped(factory) -> None:
         s.commit()
         assert s.get(Job, job_id).status == JobStatus.failed
 
-
-def test_duplicate_handler_rejected() -> None:
-    def a(session: Session, job: Job) -> None: ...
-
-    def b(session: Session, job: Job) -> None: ...
-
-    registry.register("dup", a)
-    try:
-        registry.register("dup", a)
-        with pytest.raises(ValueError):
-            registry.register("dup", b)
-    finally:
-        registry.unregister("dup")

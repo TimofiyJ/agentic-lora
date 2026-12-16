@@ -134,7 +134,7 @@ class FakeHub:
         self.created.append(body)
         if repo_id in self.repos:
             return httpx2.Response(409, json={"error": "You already created this model repo", "url": f"{ENDPOINT}/{repo_id}"})
-        self.repos[repo_id] = FakeRepo(sha=secrets.token_hex(20), files={}, private=bool(body.get("private")))
+        self.repos[repo_id] = FakeRepo(sha=secrets.token_hex(20), files={}, private=bool(body.get("private")) or body.get("visibility") == "private")
         return httpx2.Response(200, json={"url": f"{ENDPOINT}/{repo_id}", "name": repo_id})
 
     def _commit(self, repo_id: str, raw: bytes) -> httpx2.Response:

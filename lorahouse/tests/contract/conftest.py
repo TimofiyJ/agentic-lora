@@ -1,7 +1,7 @@
 """Fixtures for contract tests: the REAL ``lora_controller`` app (repo ``src/``) with vLLM mocked by respx.
 
 The controller runs in-process through ``TestClient`` with ``ADAPTERS_CONFIG`` pointed at a temp
-copy of the repo's ``adapters.yaml``; ``snapshot_download`` is replaced so nothing hits the network
+copy of the repo's ``adapters.yaml``; ``hf_hub_download`` is replaced so nothing hits the network
 (respx also refuses any unmocked httpx call).
 """
 
@@ -26,6 +26,8 @@ if str(CONTROLLER_SRC) not in sys.path:
 
 from lora_controller import app as controller_module  # noqa: E402
 from lora_controller import sources as sources_module  # noqa: E402
+
+from tests.contract.factories import weights_bytes  # noqa: E402
 
 REPO_ADAPTERS_YAML = REPO_ROOT / "adapters.yaml"
 VLLM_URL = "http://vllm.test"
@@ -79,16 +81,17 @@ def vllm() -> Iterator[FakeVLLM]:
 
 @pytest.fixture
 def downloads(monkeypatch) -> list[dict[str, Any]]:
-    """Replace ``snapshot_download`` in the controller; records calls and creates the subfolder."""
+    """Replace ``hf_hub_download`` in the controller; records calls and writes files matching the factory sha256."""
     calls: list[dict[str, Any]] = []
 
-    def snapshot_download(repo_id, revision=None, allow_patterns=None, local_dir=None, **kwargs):  # type: ignore[no-untyped-def]
-        calls.append({"repo_id": repo_id, "revision": revision, "allow_patterns": allow_patterns, "local_dir": local_dir})
-        for pattern in allow_patterns or []:
-            (Path(local_dir) / pattern.removesuffix("/*")).mkdir(parents=True, exist_ok=True)
-        return local_dir
+    def hf_hub_download(repo_id, filename, subfolder=None, revision=None, local_dir=None, **kwargs):  # type: ignore[no-untyped-def]
+        calls.append({"repo_id": repo_id, "filename": filename, "subfolder": subfolder, "revision": revision})
+        target = Path(local_dir) / (subfolder or "") / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(weights_bytes(subfolder, revision) if filename.endswith(".safetensors") else b"{}")
+        return str(target)
 
-    monkeypatch.setattr(sources_module, "snapshot_download", snapshot_download)
+    monkeypatch.setattr(sources_module, "hf_hub_download", hf_hub_download)
     return calls
 
 

@@ -3,17 +3,11 @@
 from fastapi import APIRouter
 
 from lorahouse.errors import APIError
-from lorahouse.logging import new_request_id
 from tests.helpers import assert_envelope
 
 
 def test_unknown_route_404(client) -> None:
     assert_envelope(client.get("/v1/nope"), 404, "not_found")
-
-
-def test_stub_is_501(client) -> None:
-    err = assert_envelope(client.get("/v1/adapters"), 501, "not_implemented")
-    assert "not implemented" in err["message"]
 
 
 def test_validation_422(client, login_as) -> None:
@@ -46,8 +40,5 @@ def test_request_id_propagation(client) -> None:
     rid = "req_client_supplied_123"
     resp = client.get("/v1/nope", headers={"X-Request-ID": rid})
     assert resp.headers["x-request-id"] == rid and resp.json()["error"]["request_id"] == rid
-
-
-def test_request_id_format() -> None:
-    rid = new_request_id()
-    assert rid.startswith("req_") and len(rid) == 30
+    generated = client.get("/v1/nope").headers["x-request-id"]
+    assert generated.startswith("req_") and len(generated) == 30 and generated != rid

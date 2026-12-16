@@ -6,8 +6,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 ScopeName = Literal["read", "pull", "write", "delete"]
 UNTRUSTED = "untrusted_user_content"
-ADAPTER_REF_PATTERN = r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*(@([0-9]+|latest))?$"
-POOL_REF_PATTERN = r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$"
+# Namespaces are HF usernames or orgs (mixed case allowed); names are lowercase slugs.
+NAMESPACE_FRAGMENT = r"[A-Za-z0-9][A-Za-z0-9._-]*"
+ADAPTER_REF_PATTERN = rf"^{NAMESPACE_FRAGMENT}/[a-z0-9][a-z0-9-]*(@([0-9]+|latest))?$"
+POOL_REF_PATTERN = rf"^{NAMESPACE_FRAGMENT}/[a-z0-9][a-z0-9-]*$"
 NAME_PATTERN = r"^[a-z0-9][a-z0-9-]{1,62}$"
 ALIAS_PATTERN = r"^[a-z][a-z0-9_]{0,47}$"
 HF_REPO_PATTERN = r"^[\w.-]+/[\w.-]+$"

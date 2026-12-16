@@ -261,6 +261,9 @@ def enforce_api_rate_limit(request: Request, session: Session = Depends(get_sess
         return
     route = request.scope.get("route")
     path = getattr(route, "path_format", request.url.path)
+    # scope["route"] can be the area route, whose path lacks the /v1 mount prefix
+    if not path.startswith("/v1/"):
+        path = "/v1" + path
     bucket = classify(request.method, path, _route_guard(route))
     identity = f"key:{principal.key_prefix}" if principal.api_key is not None else f"user:{principal.user.id}"
     limiter.check(bucket, identity)

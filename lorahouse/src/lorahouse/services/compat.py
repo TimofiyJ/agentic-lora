@@ -23,7 +23,7 @@ from lorahouse.config import Settings
 from lorahouse.errors import APIError
 from lorahouse.models import Adapter, AdapterVersion, PullJob, ServerProfile
 from lorahouse.models.enums import AdapterStatus, PullJobStatus, VersionStatus
-from lorahouse.schemas.common import Notice
+from lorahouse.schemas.common import NAMESPACE_FRAGMENT, Notice
 from lorahouse.schemas.compat import (
     CompatResponse,
     CompatResult,
@@ -34,7 +34,7 @@ from lorahouse.schemas.compat import (
 )
 
 Outcome = Literal["pass", "warn", "fail"]
-_REF = re.compile(r"^(?P<ns>[a-z0-9][a-z0-9-]*)/(?P<name>[a-z0-9][a-z0-9-]*)(?:@(?P<v>[0-9]+|latest))?$")
+_REF = re.compile(rf"^(?P<ns>{NAMESPACE_FRAGMENT})/(?P<name>[a-z0-9][a-z0-9-]*)(?:@(?P<v>[0-9]+|latest))?$")
 ACTIVE_PULL_STATUSES = (PullJobStatus.queued, PullJobStatus.claimed, PullJobStatus.running)
 
 

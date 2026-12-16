@@ -796,9 +796,8 @@ def handle_ingest_upload(session: Session, job: Job) -> None:
         _close_upload(settings, upload, UploadStatus.aborted)
         _after_validation(session, version)
         return
-    _apply_result(session, version, result)
     version.hf_revision = oid
-    session.flush()
+    _apply_result(session, version, result)
     audit.record(
         session, "adapter.hf_push", actor_type=ActorType.system, actor_user_id=owner.id, target_type="adapter_version",
         target_id=version.id, details={"repo": upload.target_repo, "commit": oid, "ref": f"{adapter.ref}@{version.version}"},

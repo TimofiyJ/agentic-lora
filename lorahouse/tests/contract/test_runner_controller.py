@@ -1,7 +1,7 @@
 """Contract: the runner drives the REAL lora_controller through its registry write API (spec §10.2).
 
 LoRA House API (TestClient + Postgres) → runner (in-process ``run_once``) → controller app
-(TestClient) → vLLM (respx). ``snapshot_download`` is mocked.
+(TestClient) → vLLM (respx). ``hf_hub_download`` is mocked.
 """
 
 import pytest
@@ -81,7 +81,9 @@ def test_pool_of_three_fits_and_loads(client, world, start_controller, vllm, dow
     assert sql["revision"] == sha40("curated/sql@1") and sql["subfolder"] == "qwen2.5-7b/sql"
     assert sql["description"].startswith("Handles sql tasks") and sql["system_prompt"] == "You are the sql expert."
     assert set(controller.get("/adapters/loaded").json()) == {"sql", "medicine", "law"}
-    assert [c["allow_patterns"] for c in downloads] == [[f"qwen2.5-7b/{n}/*"] for n in ("sql", "medicine", "law")]
+    assert [(c["subfolder"], c["filename"]) for c in downloads] == [
+        (f"qwen2.5-7b/{n}", f) for n in ("sql", "medicine", "law") for f in ("adapter_config.json", "adapter_model.safetensors")
+    ]
     assert all(path.endswith(f"/{sha40('curated/' + n + '@1')}/qwen2.5-7b/{n}") for n, path in vllm.loads)
     text = adapters_yaml.read_text()
     assert "# sql adapter disabled" in text and "summarizer_qwen:" in text

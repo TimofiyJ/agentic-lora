@@ -4,7 +4,14 @@ import pytest
 
 from lorahouse.models import ServerProfile
 from lorahouse.models.enums import AdapterStatus
-from tests.helpers import ATTN_MLP, LLAMA, QWEN, assert_envelope, bearer, seed_listed_adapter
+from tests.helpers import (
+    ATTN_MLP,
+    LLAMA,
+    QWEN,
+    assert_envelope,
+    bearer,
+    seed_listed_adapter,
+)
 
 INLINE = {"base_model": QWEN, "max_lora_rank": 64, "max_loras": 4, "supported_target_modules": ATTN_MLP}
 BNB_ALIAS = "unsloth/qwen2.5-7b-instruct-bnb-4bit"

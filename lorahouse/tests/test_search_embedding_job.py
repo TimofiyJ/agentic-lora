@@ -6,10 +6,8 @@ from sqlalchemy import delete
 from lorahouse.db import make_sessionmaker
 from lorahouse.models import Adapter, AdapterVersion, Job, User
 from lorahouse.models.enums import JobStatus
-from lorahouse.services import embeddings
 from lorahouse.worker import queue
 from lorahouse.worker.loop import run_once
-from lorahouse.worker.registry import HANDLER_MODULES, get_handler
 from tests.helpers import seed_listed_adapter
 
 
@@ -26,12 +24,6 @@ def committed(engine):  # type: ignore[no-untyped-def]
         s.commit()
 
 
-def test_handler_is_registered() -> None:
-    assert "lorahouse.services.embeddings" in HANDLER_MODULES
-    assert get_handler("embed_card") is embeddings.handle_embed_card
-    assert get_handler("embed") is embeddings.handle_embed_card
-
-
 def test_embed_card_job_makes_adapter_searchable(committed, client, app, settings) -> None:
     factory, created = committed
     with factory() as s:
@@ -43,7 +35,7 @@ def test_embed_card_job_makes_adapter_searchable(committed, client, app, setting
             embed=False,
         )
         job = queue.enqueue(s, "embed_card", {"adapter_id": str(adapter.id), "version_id": str(version.id)})
-        bad = queue.enqueue(s, "embed_card", {"adapter_id": "not-a-uuid"})
+        bad = queue.enqueue(s, "embed", {"adapter_id": "not-a-uuid"})
         s.commit()
         created["users"].append(user.id)
         created["adapters"].append(adapter.id)
@@ -53,7 +45,7 @@ def test_embed_card_job_makes_adapter_searchable(committed, client, app, setting
     q = {"q": "postgresql window function queries"}
     assert "curated/embed-job-sql@1" not in [i["ref"] for i in client.get("/v1/adapters", params=q).json()["items"]]
 
-    while run_once(factory, "test-worker", kinds=["embed_card"]) is not None:
+    while run_once(factory, "test-worker", kinds=["embed_card", "embed"]) is not None:
         pass
     with factory() as s:
         stored = s.get(Adapter, created["adapters"][0])

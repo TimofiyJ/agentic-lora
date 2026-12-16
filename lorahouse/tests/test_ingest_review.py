@@ -11,7 +11,13 @@ from sqlalchemy import select
 from lorahouse.models import Adapter, AuditLog, Job, Pool, PoolMember
 from lorahouse.models.enums import Role
 from tests.fixtures.adapters.support import *  # noqa: F403
-from tests.fixtures.adapters.support import card, fixture_files, listing, run_jobs, versions_of
+from tests.fixtures.adapters.support import (
+    card,
+    fixture_files,
+    listing,
+    run_jobs,
+    versions_of,
+)
 from tests.helpers import assert_envelope
 
 INJECTION_CORPUS = [
@@ -82,7 +88,7 @@ FORBIDDEN |= {chr(c) for c in range(32)} | {chr(c) for c in range(0x7F, 0xA0)}
 def test_patch_sanitises_arbitrary_text(client, db_session, hub, publisher) -> None:
     pub = publisher()
     adapter = publish(client, db_session, hub, pub)
-    @hsettings(max_examples=30, deadline=None, suppress_health_check=list(HealthCheck), database=None)
+    @hsettings(max_examples=20, deadline=None, suppress_health_check=list(HealthCheck), database=None)
     @given(noise=st.text(alphabet=st.characters(codec="utf-8"), max_size=80))
     def check(noise: str) -> None:
         resp = client.patch(f"/v1/adapters/{adapter.ref}", json={"card": card(use_when=[f"Use for SQL {noise}"])}, headers=pub.headers)

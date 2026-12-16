@@ -1,4 +1,4 @@
-# LoRA House: progress checkpoint (2026-12-12)
+# LoRA House: progress checkpoint (2026-12-16)
 
 Spec: `technical_spec.md` · Competitors: `competitors.md` · UI direction: `designs/option-b-console.html` (Option B, Agent Console) · Code: `lorahouse/` (ownership map and run commands in `lorahouse/AGENTS.md`).
 
@@ -61,3 +61,12 @@ Numbers:
    - **Latency (one at a time):** p99 259 → 198 ms; first query on an empty cache 10.8 s → 0.27 s, once the warm-up has finished.
 3. **Testing policy:** no unit tests; integration, regression or live tests only, once testing resumes. The old test files in `lorahouse/tests/` have not been run against the merged code.
 4. **Later:** E2E on Vast.ai (vLLM 0.28 + controller); full 99-adapter seed run; optional untrusted wrapping in `src/orchestrator/planner.py` (changes benchmark results).
+
+## Live validation (2026-12-15/16, Vast.ai, Qwen2.5-7B-Instruct, vLLM 0.28, `--dtype float16` on Turing)
+
+- **Tests:** 448 passed, 0 failed, 12 skipped (10 public-route scope-matrix cases, 2 live tests behind `LH_LIVE=1`). Unit tests were removed (`test_crypto.py`) or rewritten as API tests; new integration tests: `test_uploads`, `test_mcp`, `test_web`, `test_ratelimit`.
+- **MCP-only agent run (exit criterion):** `scripts/e2e_mcp_live.py` passed: search, compat, create pool, pull (3 adapters, ~4-6 s each incl. HF download) and `/infer` on all three. Search picked sql, legal and medicine as top hits.
+- **`prompt_template`:** `scripts/prompt_template_live.py` passed (card template reaches the controller, `/infer` renders it and returns `text_completion`). Fixes: `{input}` to `{prompt}` translation in `services/pools.py`; verbatim sanitiser for templates in `services/validators.py`.
+- **Upload (US2):** `scripts/upload_live.py` passed against real HF with a write token (consent gate, namespace gate, file allow-list, private repo, README in the same commit, commit SHA pinned, token absent from logs, pull and infer). Fixes: `hf_revision` set before `_apply_result` (`services/ingest.py`), mixed-case namespaces in refs.
+- **Not done:** US1/US3-US9 live verification (`scripts/verify_user_stories_live.py` is unfinished), curation of the 61 draft cards (`scripts/probe_seed_adapters.py` is unfinished; yaml untouched), 10k-adapter load test (skipped by decision), real HF OAuth login (only dev login was exercised; no OAuth client configured), pull overhead timing.
+- **Runbook:** the Vast box has no docker; services run as nohup scripts (`start_vllm.sh`, `start_controller.sh`, `start_lh.sh api|worker|mcp|runner`) with Postgres 16 + pgvector from apt. Controller adapter dir and `adapters.yaml` live under `/root/lh-data`.

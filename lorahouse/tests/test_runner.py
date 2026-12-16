@@ -11,7 +11,15 @@ from sqlalchemy import delete, select, update
 from lorahouse.api import create_app
 from lorahouse.auth.keys import create_api_key
 from lorahouse.db import make_sessionmaker
-from lorahouse.models import Adapter, AdapterVersion, AuditLog, Pool, PullJob, ServerProfile, User
+from lorahouse.models import (
+    Adapter,
+    AdapterVersion,
+    AuditLog,
+    Pool,
+    PullJob,
+    ServerProfile,
+    User,
+)
 from lorahouse.models.enums import ActorType, Role
 from tests.contract.factories import make_adapter, make_profile
 from tests.helpers import TEST_PEPPER, assert_envelope, bearer

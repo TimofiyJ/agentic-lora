@@ -22,6 +22,7 @@ from lorahouse.schemas.common import (
     ALIAS_PATTERN,
     HF_REPO_PATTERN,
     NAME_PATTERN,
+    NAMESPACE_FRAGMENT,
     POOL_REF_PATTERN,
 )
 
@@ -123,7 +124,7 @@ AdapterRef = Annotated[
 PoolRef = Annotated[str, Field(pattern=POOL_REF_PATTERN, description="Pool ref 'namespace/name'")]
 ProfileId = Annotated[uuid.UUID, Field(description="Server profile id (from list_server_profiles)")]
 IncludeSection = Literal["examples", "prompt_template", "evals", "validation", "download"]
-_NAMESPACE_PATTERN = r"^[a-z0-9][a-z0-9-]*$"
+_NAMESPACE_PATTERN = rf"^{NAMESPACE_FRAGMENT}$"
 _REF_RE = re.compile(ADAPTER_REF_PATTERN)
 
 

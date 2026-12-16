@@ -637,7 +637,7 @@ def sanitise(value: str, *, single_line: bool = True, allow_urls: bool = False) 
 
 def _flag_text(value: str) -> str:
     text = unicodedata.normalize("NFKC", value)
-    text = _INVISIBLE.sub("", text)
+    text = _INVISIBLE.sub("", text).replace("-", " ")
     return " ".join(text.split()).lower()
 
 
@@ -691,9 +691,30 @@ def check_license(value: str | None, *, hf_license: str | list[str] | None = Non
     return canon, out
 
 
+def sanitise_template(value: str) -> str:
+    """Sanitise a prompt template, keeping it verbatim otherwise.
+
+    Templates legitimately carry chat tokens such as ``<|im_start|>`` and
+    significant whitespace, so only NFKC, control characters (``\n`` and
+    ``\t`` kept) and zero-width/bidi characters are touched; the
+    ``role_token`` injection flag still sends such cards to review.
+
+    Args:
+        value: Raw template.
+
+    Returns:
+        The cleaned template.
+    """
+    text = unicodedata.normalize("NFKC", value).replace("\r\n", "\n").replace("\r", "\n")
+    return _INVISIBLE.sub("", _CONTROL.sub(lambda m: m.group(0) if m.group(0) == "\t" else " ", text))
+
+
 def _check_text(name: str, value: str, findings: list[Finding]) -> str:
     lo, hi = TEXT_LIMITS[name]
-    clean = sanitise(value, single_line=name not in MULTILINE_FIELDS)
+    if name == "card_prompt_template":
+        clean = sanitise_template(value)
+    else:
+        clean = sanitise(value, single_line=name not in MULTILINE_FIELDS)
     if len(clean) < lo or len(clean) > hi:
         findings.append(error("length", f"{name} must be {lo}-{hi} characters after sanitisation, got {len(clean)}", field=name))
     return clean
