@@ -96,6 +96,8 @@ def create_key(
         request=request,
         details={"name": row.name, "prefix": row.prefix, "scopes": row.scopes},
     )
+    # Commit before replying: the session dependency commits only after the response is sent.
+    session.commit()
     return ApiKeyCreated.model_validate({**ApiKeyOut.model_validate(row).model_dump(), "key": full_key})
 
 
@@ -125,4 +127,6 @@ def revoke_key(
             request=request,
             details={"prefix": row.prefix},
         )
+    # Revocation must be visible before the client sees the 204.
+    session.commit()
     return Response(status_code=204)
