@@ -25,7 +25,7 @@ def test_task_with_explicit_plan_skips_planner(client, monkeypatch):
 
     received = {}
 
-    async def fake_execute(query, plan, replan_on_failure, always_replan, prefetch, unload_after):
+    async def fake_execute(query, plan, replan_on_failure, always_replan, prefetch, unload_after, **kwargs):
         received["plan"] = plan
         received["prefetch"] = prefetch
         return TaskResult(
@@ -65,7 +65,7 @@ def test_task_without_plan_calls_planner(client, monkeypatch):
     async def fake_get_loaded():
         return set()
 
-    async def fake_execute(query, plan, replan_on_failure, always_replan, prefetch, unload_after):
+    async def fake_execute(query, plan, replan_on_failure, always_replan, prefetch, unload_after, **kwargs):
         return TaskResult(
             query=query,
             plan=plan,
