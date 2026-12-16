@@ -1,7 +1,7 @@
 # LoRA House
 
 Adapter-aware index and control plane on top of Hugging Face Hub. Spec: `../docs/lora_house/technical_spec.md`.
-Phase 1 (foundation) is in place: schema, auth, audit, error envelope, job queue, app skeleton with every `/v1` route registered (most return `501 not_implemented`).
+MVP status (2026-12-16): REST (`/v1`), MCP server (10 tools), web UI, runner, Adaptive Minds seed (99 adapters) and the HF upload path are implemented. The MCP-only flow (search, compat, pool, pull, infer) and user stories US1 and US3-US10 pass against a live vLLM stack; see `../docs/lora_house/progress.md` for results and what is still open (curation of the 61 draft seed cards, real HF OAuth login, 10k-adapter load test).
 
 ## Local setup
 
